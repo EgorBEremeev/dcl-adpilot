@@ -1,0 +1,8 @@
+{
+  "name": "adpilot-catalog",
+  "version": "1.0.0",
+  "description": "Инструменты и регламенты управления структурой каталогов AdPilot (CDF и adpilot-catalog-cli)",
+  "author": {
+    "name": "Egor Eremeev"
+  }
+}
