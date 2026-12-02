@@ -50,3 +50,10 @@ invocation:
 - Нативно поддерживаются `type: ["string", "null"]` (nullable поля), `additionalProperties: false`, `$defs` / `$ref` (включая вложенность и рекурсию), `anyOf`, `prefixItems`, `enum`, `required`;
 - Vendor extensions `x-*` запрещены как ключевые слова на узле схемы, однако допустимы как бизнес-ключи внутри `properties` (например, `properties["x-dcl-meta"]`);
 - В режиме `dynamic_structured` поле `response_schema` в спеке отсутствует (схема передается runtime-клиентом через `.with_schema(...)`).
+
+### Практические ограничения моделей (`VRF4`–`VRF6`)
+
+- **Ацикличный DAG вместо циклического `$ref` + `anyOf`:** при ограниченной глубине дерева (например, `<= 3` уровней) разворачивайте уровни явно в `$defs` (`AttributeDefL1` → `AttributeDefL2` → `AttributeDefL3`) с нативным `type: ["array", "null"]` и `minItems: 1` на корневом массиве, **не** оборачивая рекурсивный `$ref` в `anyOf`. На лёгких моделях (`gemini-3.5-flash-lite` при `low`) циклическая грамматика `anyOf: [array($ref), null]` может деградировать в 1 пустой объект (`KnownIssue-7`).
+- **Первоклассные единицы измерения (`unit_enum`):** не заставляйте LLM вручную строить вложенную пару `{value, unit}` внутри ограниченной иерархии — объявляйте `unit_enum` (`type: ["array", "null"]`, `items: {type: "string"}`) прямо на измеримых `number`/`integer` и разворачивайте их в `{value, unit}` детерминированно в коде сервиса.
+- **Бюджет `thinking_level` под синхронный `60s` SLA:** для тяжёлой генерации схем (`DEFINE`) уровень `medium` на `gemini-3.6-flash` занимает `~46s` и не укладывается в `60s` webhook; используйте `thinking_level: low` (для `INFER`/`EXTRACT` — `minimal` или `low`).
+- **AI Studio UI vs Interactions API:** веб-редактор Structured Output в AI Studio проверяет старый OpenAPI 3.0 subset (требует `type` на каждом узле, `nullable: true`, отклоняет `$defs`/`$ref`/`anyOf`/`additionalProperties`), тогда как `v1/interactions` нативно принимает `json_schema.v1`. Для тестов схемы в UI AI Studio её нужно временно разворачивать в OpenAPI 3.0 subset.
