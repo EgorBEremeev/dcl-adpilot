@@ -41,7 +41,7 @@ constraints:
 # INTERFACE
 file_name: "category_fingerprint.md"
 mime_type: "text/markdown"
-produced_by: "ad-pilot/operations/reconstruct/2.3 (Catalog Skill: adpilot-catalog-fingerprint)"
+produced_by: "ad-pilot/operations/reconstruct/2.3"
 consumed_by:
   - "ad-pilot/operations/define/4.3"
 slots:

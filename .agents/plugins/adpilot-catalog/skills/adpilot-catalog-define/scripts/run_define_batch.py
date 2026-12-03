@@ -343,6 +343,19 @@ def _read_fingerprint(node: dict[str, Any]) -> str:
 def _build_node_prompt(node: dict[str, Any], reference_text: str, fp_text: str) -> str:
     ancestors = node.get("ancestors") or []
     siblings = node.get("siblings") or []
+    is_leaf = bool(node.get("is_leaf", False))
+    node_kind = "листовая категория" if is_leaf else "промежуточная (родительская) категория"
+    if is_leaf:
+        scope_guidance = (
+            "Целевой узел — ЛИСТОВАЯ категория: синтезируй полную самодостаточную схему характеристик листа "
+            "(до внедрения runtime-слияния ADPS-2.3 не опускай базовые конституционные свойства, унаследованные от предков)."
+        )
+    else:
+        scope_guidance = (
+            "Целевой узел — ПРОМЕЖУТОЧНАЯ (нелистовая) категория: опираясь на её `category_fingerprint.md`, "
+            "синтезируй обобщённое каноническое ядро общих для всего поддерева характеристик (фундаментальные оси и конструктивно-материальный каркас ветки, будущая база для композиционного слияния ADPS-2.3), "
+            "НЕ перетягивая узкоспецифичные поля отдельных листовых подкатегорий."
+        )
     return f"""Выполни операцию `DEFINE Entity('Attribute_Schema') FROM Entity('Market_Context_Fingerprint') USING AXES_MODEL` для одной товарной категории каталога AdPilot.
 
 ВАЖНО:
@@ -350,6 +363,7 @@ def _build_node_prompt(node: dict[str, Any], reference_text: str, fp_text: str) 
 - Всю схему верни ОДНИМ вызовом инструмента `finish` в строгом JSON-контракте `{{"attributes": [...]}}`.
 - Каждый узел (объект, список и лист) обязан содержать `x-dcl-meta`, а неиспользуемые поля (`enum`, `items_type`, `unit_enum`, `properties`) должны быть `null`.
 - Все измеримые числовые характеристики задавай с непустым `unit_enum` (НЕ создавай вручную `{{value, unit}}` и не пиши единицы в имени ключа или `description`).
+- {scope_guidance}
 
 ---
 # Регламент синтеза схемы атрибутов (`define_v4.3` + 3-Осевая Модель)
@@ -361,7 +375,7 @@ def _build_node_prompt(node: dict[str, Any], reference_text: str, fp_text: str) 
 - `name_ru`: {node.get('name_ru') or ''}
 - `name_en`: {node.get('name_en') or ''}
 - `description_ru`: {node.get('description_ru') or ''}
-- `level`: L{node.get('level')}
+- `level`: L{node.get('level')} ({node_kind})
 - `path`: `{node.get('path') or ''}`
 - Цепочка предков: {_format_ancestors(ancestors)}
 
@@ -461,7 +475,7 @@ async def _run_node(node: dict[str, Any]) -> dict[str, Any] | None:
 async def _run_level(level_group: dict[str, Any]) -> list[dict[str, Any]]:
     lvl = level_group.get("level")
     nodes = level_group.get("nodes") or []
-    phase(f"Level L{lvl} ({len(nodes)} leaves)")
+    phase(f"Level L{lvl} ({len(nodes)} nodes)")
     level_outputs: list[dict[str, Any]] = []
     for idx in range(0, len(nodes), concurrency):
         chunk = nodes[idx : idx + concurrency]

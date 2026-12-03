@@ -2,7 +2,7 @@
 id: ad-pilot/entities/attribute_schema
 type: ENTITY
 version: "1.0"
-description: "Сущность `Attribute_Schema` (`attributes.yaml`) — каноническое ядро объективных характеристик товарной категории (до 3 семантических уровней с первоклассными единицами измерения и трёхосевой разметкой `x-dcl-meta`), синтезируемое из `Market_Context_Fingerprint` и используемое в runtime для `EXTRACT`."
+description: "Сущность `Attribute_Schema` — каноническое ядро объективных характеристик товарной категории (до 3 семантических уровней с первоклассными единицами измерения и трёхосевой разметкой `x-dcl-meta`), синтезируемое из `Market_Context_Fingerprint`."
 
 # IDENTITY
 role: "Attribute Schema Blueprint Contract"
@@ -10,47 +10,44 @@ worldview: "Схема атрибутов — это конституция то
 
 # KNOWLEDGE
 semantic_definition: |
-  `Attribute_Schema` описывает декларативную структуру характеристик одной товарной категории в файле `attributes.yaml`.
-  Она синтезируется операцией `DEFINE Entity('Attribute_Schema') FROM Entity('Market_Context_Fingerprint') USING AXES_MODEL` (в Design-Time через навык `adpilot-catalog-define` или в runtime через `catalog-model-srv`), сохраняется в словарном формате DAS (`{<attr_name>: AttributeStorageDef}`) и автоматически преобразуется функцией `schema_to_extraction_schema` в `json_schema.v1` с Null Policy для операции `EXTRACT`.
+  `Attribute_Schema` описывает декларативную структуру характеристик одной товарной категории в файле.
 
 canonical_structure:
   nesting_rules:
-    - "Максимум 3 семантических уровня: уровень 1 = корневые ключи `attributes.yaml`, уровень 3 = только скалярные или списочные листья без вложенных `properties`."
-    - "Предпочитать плоскую 2-уровневую группировку (`dimensions.{seat_height, seat_width, seat_depth}`, `materials.{frame, seat}`) без лишних промежуточных подконтейнеров и без `object`-обёрток с 1 полем."
+    - "Максимум 3 семантических уровня: уровень 1 = корневые группы или атомарные характеристики категории, уровень 3 = только скалярные или списочные листья без дальнейшей структурной декомпозиции."
+    - "Предпочитать плоскую 2-уровневую группировку (`dimensions.{seat_height, seat_width, seat_depth}`, `materials.{frame, seat}`) без лишних промежуточных подконтейнеров и без обёрток с 1 полем."
   type_contracts:
-    - "Скаляры (`string`, `integer`, `number`, `boolean`) — для атомарных безразмерных или перечислимых свойств; закрытые словари фиксируются через `enum` на `string`."
-    - "Измеримые физические величины в контракте `DEFINE` (`number`/`integer` с непустым `unit_enum`) при сохранении в `attributes.yaml` разворачиваются в `type: object` с дочерними полями `value` (`number`|`integer`) и `unit` (`string`, `enum: [...]`) и унаследованным `x-dcl-meta`."
-    - "Безразмерные счётчики (`legs_count`, `year`) сохраняются как скалярные `integer`/`number` с `null` вместо `unit_enum`."
-    - "Списки (`array`) задают `items: {type: ...}` (и `properties` при `items.type == 'object'`)."
+    - "Скаляры (`string`, `integer`, `number`, `boolean`) — для атомарных безразмерных или перечислимых свойств; закрытые словари фиксируются закрытым перечнем допустимых значений."
+    - "Измеримые физические величины представляются парой из числового значения (`number`|`integer`) и допустимых единиц измерения из предметного перечня."
+    - "Безразмерные счётчики (`legs_count`, `year`) моделируются как безразмерные числа без перечня единиц измерения."
+    - "Списки (`array`) задают тип элемента и состав дочерних свойств при элементной структуре."
   metadata_contract:
-    - "Каждый узел (контейнер `object`, `array`, `value`, `unit` и листовой скаляр) обязан содержать блок `x-dcl-meta` с тремя осями (`criticality`, `objectivity`, `origin`)."
+    - "Каждый узел схемы (группа характеристик, измеримая величина и листовое свойство) обязан содержать трёхосевую семантическую разметку `x-dcl-meta` (`criticality`, `objectivity`, `origin`)."
 
 # GUARDRAILS
 constraints:
-  - "Strict Core Discipline: включать в схему ядра характеристики на пересечении L1.1/L1.2 + L2.1 + L3.1; исключать состояние/износ б/у (L3.2), субъективные оценки (L2.2) и ERP/учётный шум."
+  - "Strict Core Discipline: включать в схему ядра характеристики на пересечении L1.1/L1.2 + L2.1 + L3.1; исключать состояние/износ б/у (L3.2), субъективные оценки (L2.2) и учётный/торговый шум."
   - "Identity vs Identification: для Feature-Driven категорий (мебель, одежда, бытовые товары) конституцией являются физические и конструктивные параметры; для Strict/Reference-Driven категорий (запчасти, электроника) — точные идентификаторы совместимости и модели (OEM/MPN)."
   - "Semantic Distinction of Weight & Load: не смешивать собственную массу изделия (`weight` / `item_weight`) с допустимой нагрузкой (`max_load`); при значимости обоих для сделки описывать их раздельно."
-  - "EXTRACT Null Policy Readiness: каждое листовое поле должно однозначно извлекаться из текста объявления или честно оставаться `null` без выдумывания значений."
-  - "Все ключи `enum` и идентификаторы полей — стабильный `snake_case` на английском языке; `description` — чёткий русский текст без зашитых единиц измерения вида `(в см)`."
+  - "Unambiguous Fact Extraction: каждое листовое свойство должно формулироваться так, чтобы допускать однозначное извлечение факта из описания товара или оставаться пустым при отсутствии сведений без домысливания."
+  - "Все идентификаторы характеристик и значения перечней — стабильный `snake_case` на английском языке; описания — чёткий русский текст без зашитых единиц измерения вида `(в см)`."
 
 # INTERFACE
-file_name: "attributes.yaml"
-mime_type: "application/yaml"
-produced_by: "ad-pilot/operations/define/4.3 (Design-Time Skill: adpilot-catalog-define или runtime catalog-model-srv)"
+produced_by: "ad-pilot/operations/define/4.3"
 consumed_by:
-  - "catalog-model-srv/attributes/schema.py::schema_to_extraction_schema"
   - "ad-pilot/operations/extract/1.3"
+  - "ad-pilot/operations/enrich/1.4"
 slots:
   - name: "Market_Context_Fingerprint"
     type: "string"
-    description: "Содержимое файла `category_fingerprint.md` целевой категории."
+    description: "Содержимое сущности `Market_Context_Fingerprint` целевой категории."
   - name: "Category_Node_Metadata"
     type: "object"
-    description: "Метаданные узла дерева (category_id, name_ru, name_en, description_ru, path, ancestors, siblings)."
+    description: "Метаданные узла дерева категорий (category_id, name_ru, name_en, description_ru, path, ancestors, siblings)."
 
 # VERIFICATION
 checklist:
-  - "Содержат ли ВСЕ узлы (включая вложенные `properties`, `value` и `unit`) валидный блок `x-dcl-meta`?"
-  - "Развёрнуты ли все измеримые числовые величины в `{value, unit}` с `enum` на `unit` (и без остаточного ключа `unit_enum`)?"
-  - "Совместима ли схема с `schema_to_extraction_schema()` для `EXTRACT` и Null Policy?"
-  - "Нет ли однопольных `object`-обёрток и глубины свыше 3 семантических уровней?"
+  - "Содержат ли ВСЕ узлы (включая вложенные свойства) валидную трёхосевую разметку `x-dcl-meta`?"
+  - "Отделены ли для всех измеримых физических величин числовое значение и допустимые единицы измерения без зашивания единиц в имя или описание?"
+  - "Сформулированы ли все характеристики как объективные проверяемые факты (без L2.2 и L3.2 шума) для однозначного извлечения?"
+  - "Нет ли однопольных обёрток и глубины свыше 3 семантических уровней?"

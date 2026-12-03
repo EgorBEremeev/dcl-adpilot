@@ -1,12 +1,12 @@
 ---
 name: adpilot-catalog-define
 description: >-
-  Атомарный Design-Time навык однопроходной генерации канонических ядер схем атрибутов (`attributes.yaml`, DCL Entity `Attribute_Schema`, контракт `define_v4.3`) для листовых категорий или целой ветки каталога AdPilot поверх готовых `category_fingerprint.md`.
+  Атомарный Design-Time навык однопроходной генерации канонических ядер схем атрибутов (`attributes.yaml`, DCL Entity `Attribute_Schema`, контракт `define_v4.3`) сверху вниз для всех узлов ветки или листовых категорий каталога AdPilot поверх готовых `category_fingerprint.md`.
 ---
 
 # Генерация `Attribute_Schema` (`attributes.yaml`)
 
-Навык реализует Design-Time операцию `DEFINE Entity('Attribute_Schema') FROM Entity('Market_Context_Fingerprint') USING AXES_MODEL` для листовых категорий ветки на сильной модели (`pro` / `Hydrogen High`) без давления синхронного `60s` webhook SLA.
+Навык реализует Design-Time операцию `DEFINE Entity('Attribute_Schema') FROM Entity('Market_Context_Fingerprint') USING AXES_MODEL` сверху вниз по уровням иерархии (промежуточные узлы + листья по умолчанию, закладывая базу под композицию `ADPS-2.3`) на сильной модели (`pro` / `Hydrogen High`) без давления синхронного `60s` webhook SLA.
 
 ---
 
@@ -23,8 +23,8 @@ description: >-
 
 1. В корне каталога (например, `C:\GoogleDriveCommerce\foto-inventory\catalog_family_household`) присутствуют актуальные `.adpilot_catalog.state` и `.adpilot_catalog.tree.json`.
    - При изменениях `.definitions/*.yaml` сначала выполни `adpilot-catalog-cli update`.
-2. Для всех целевых листовых категорий ветки уже сгенерированы `category_fingerprint.md` (через навык `adpilot-catalog-fingerprint`).
-   - Если у части листьев отпечаток отсутствует, `plan-batch` предупредит о `missing_fingerprint > 0`, а `run_define_batch.py` остановится до старта воркеров с перечнем недостающих категорий.
+2. Для всех целевых узлов ветки (и промежуточных, и листовых) уже сгенерированы `category_fingerprint.md` (через навык `adpilot-catalog-fingerprint`).
+   - Если у части узлов отпечаток отсутствует, `plan-batch` предупредит о `missing_fingerprint > 0`, а `run_define_batch.py` остановится до старта воркеров с перечнем недостающих категорий.
 3. Прочитана памятка регламента синтеза: [references/attribute-schema-define.md](references/attribute-schema-define.md) (соответствует `ad-pilot/operations/define/4.3` и `ad-pilot/entities/attribute_schema/1.0`).
 
 ---
@@ -33,13 +33,15 @@ description: >-
 
 ### Шаг 1. Нарезка батча через CLI (`plan-batch`)
 
-Перейди в корень каталога и сформируй план только для листовых категорий (`--artifact attributes` включает фильтр `--leaves-only` по умолчанию):
+Перейди в корень каталога и сформируй поуровневый план (по умолчанию `--artifact attributes` включает **все** узлы ветки — как промежуточные, так и листовые, от верхних уровней к нижним; если нужны только листья, добавь `--leaves-only`):
 
 ```powershell
 Push-Location "<ПУТЬ_К_КАТАЛОГУ>"
 adpilot-catalog-cli plan-batch --branch <CATEGORY_ID|__ROOT__> --artifact attributes --mode missing --out "$env:TEMP\adpilot_define_plan.json"
-# Для перегенерации всех существующих и новых листьев ветки:
+# Для перегенерации всех существующих и новых узлов ветки:
 # adpilot-catalog-cli plan-batch --branch <CATEGORY_ID> --artifact attributes --mode all --out "$env:TEMP\adpilot_define_plan.json"
+# Для ограничения только листовыми категориями:
+# adpilot-catalog-cli plan-batch --branch <CATEGORY_ID> --artifact attributes --mode missing --leaves-only --out "$env:TEMP\adpilot_define_plan.json"
 Pop-Location
 ```
 
