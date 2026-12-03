@@ -4,13 +4,7 @@ service_id: "catalog-model-srv"
 operations:
   - operation_id: "infer_category"
     compiled_spec: "specs/infer_category.yaml"
-    dcl_instruction: "Determines the product category based on raw text description."
-
-  - operation_id: "reconstruct_market_fingerprint"
-    compiled_spec: "specs/reconstruct_market_fingerprint.yaml"
-    dcl_instruction: |
-      RECONSTRUCT Entity('Market_Fingerprint')
-      FROM Entity('Draft_Record')
+    dcl_instruction: "Determines the leaf product category over the catalog hierarchy using calibrated decisions."
 
   - operation_id: "define_attribute_schema"
     compiled_spec: "specs/define_attribute_schema.yaml"

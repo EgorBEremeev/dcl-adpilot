@@ -55,7 +55,7 @@ description: >-
    ```powershell
    adpilot-catalog-cli update
    ```
-   Команда создает недостающие каталоги и обновляет `.adpilot_catalog.state`. При необходимости переименования папок использовать `--rename` (или `--rename --silent`).
+   Команда создает недостающие каталоги, обновляет `.adpilot_catalog.state` и автоматически генерирует предкомпилированное дерево `.adpilot_catalog.tree.json` (используется в runtime сервисами `catalog-model-das` / `catalog-model-srv` Decisions API и командой `adpilot-catalog-cli plan-batch`). При необходимости переименования папок использовать `--rename` (или `--rename --silent`).
 3. **Контрольный аудит (пост-валидация)**:
    ```powershell
    adpilot-catalog-cli audit
@@ -70,10 +70,17 @@ description: >-
 2. Добавить в индекс:
    - Файлы определений (`.definitions/*.yaml`).
    - Файл состояния (`.adpilot_catalog.state`).
+   - Предкомпилированное дерево (`.adpilot_catalog.tree.json`).
    - Файлы аудита (`audit/*.log`).
 3. Создать коммит с префиксом `(cdf):`:
    ```powershell
-   git add .definitions/ .adpilot_catalog.state audit/
+   git add .definitions/ .adpilot_catalog.state .adpilot_catalog.tree.json audit/
    git commit -m "(cdf): <краткое описание изменений>"
    ```
    *Коммиты делать без co-author трейлеров.*
+
+---
+
+## Следующий шаг (Handoff)
+
+После создания или расширения веток для наполнения новых узлов рыночными отпечатками (`category_fingerprint.md`) перейди к атомарному навыку `adpilot-catalog-fingerprint` (`adpilot-catalog-cli plan-batch` + однопроходный `run_workflow`).

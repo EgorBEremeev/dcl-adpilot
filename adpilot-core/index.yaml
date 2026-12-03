@@ -2,9 +2,9 @@
 # Version: 3.0 (Post-Iteration 3)
 
 aliases:
-  # # Base DCL God-Mode Entities
-  # entities:
-  #   PromptModule: dcl-god-mode/entities/prompt_module/1.1 
+  # Domain Entities (AD-Pilot)
+  entities:
+    Market_Context_Fingerprint: ad-pilot/entities/market_context_fingerprint/1.0
 
   # Domain-Specific Operations (AD-Pilot)
   operations:

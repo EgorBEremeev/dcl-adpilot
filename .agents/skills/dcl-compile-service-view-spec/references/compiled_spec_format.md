@@ -57,3 +57,40 @@ invocation:
 - **Первоклассные единицы измерения (`unit_enum`):** не заставляйте LLM вручную строить вложенную пару `{value, unit}` внутри ограниченной иерархии — объявляйте `unit_enum` (`type: ["array", "null"]`, `items: {type: "string"}`) прямо на измеримых `number`/`integer` и разворачивайте их в `{value, unit}` детерминированно в коде сервиса.
 - **Бюджет `thinking_level` под синхронный `60s` SLA:** для тяжёлой генерации схем (`DEFINE`) уровень `medium` на `gemini-3.6-flash` занимает `~46s` и не укладывается в `60s` webhook; используйте `thinking_level: low` (для `INFER`/`EXTRACT` — `minimal` или `low`).
 - **AI Studio UI vs Interactions API:** веб-редактор Structured Output в AI Studio проверяет старый OpenAPI 3.0 subset (требует `type` на каждом узле, `nullable: true`, отклоняет `$defs`/`$ref`/`anyOf`/`additionalProperties`), тогда как `v1/interactions` нативно принимает `json_schema.v1`. Для тестов схемы в UI AI Studio её нужно временно разворачивать в OpenAPI 3.0 subset.
+
+---
+
+## Формат `llm-decision-spec.v1` (Gemini Decisions API `v1beta`)
+
+Для задач калиброванной классификации и маршрутизации (например, `catalog-model-srv/specs/infer_category.yaml` с `model_id: gemini-decision-1`) вместо `llm-invocation-spec.v2` используется декларативный контракт `llm-decision-spec.v1`. Он **не** компилируется через `dcl-agent compile`, а редактируется вручную и валидируется тем же `RuntimeSpecResolver`.
+
+```yaml
+schema_version: "llm-decision-spec.v1"
+service_id: catalog-model-srv
+workflow_id: catalog_modeling
+operation_id: infer_category
+dcl_bundle: adpilot-core
+dcl_instruction: "Determines the leaf product category over the catalog hierarchy using calibrated decisions."
+
+decision:
+  model_id: gemini-decision-1
+  retry_attempts: 2                 # Строго 1..2; cross-API fallback не используется
+  strategy: single_pass_tree        # Запрос на все ветвления дерева -> beam search / greedy обход в Python
+  traversal:
+    beam_width: 3                   # 1 = strict top-down greedy; >1 = beam search по совместной вероятности
+    require_leaf: true              # Возвращать только листовой узел
+    confidence_threshold: 0.55      # Порог итоговой уверенности пути
+    min_step_confidence: 0.40       # Минимальная уверенность на отдельном шаге
+    max_other_probability: 0.50     # Veto-порог для catch-all опции на узле
+  scope_check:
+    enabled: true
+    threshold: 0.50
+    instructions: "Относится ли товар из описания к каталогу «{catalog_name}»?"
+    true_description: "..."
+    false_description: "..."
+  node_choice:
+    instructions_template: "Выбери наиболее подходящую подкатегорию в «{parent_label}» для описанного товара."
+    root_instructions: "Выбери наиболее подходящую категорию верхнего уровня для описанного товара."
+    catch_all_key: "other"          # Запрещены позиционные ключи (алфавитная сортировка в API)
+    catch_all_description: "Ни одна из перечисленных категорий не подходит для этого товара."
+```
