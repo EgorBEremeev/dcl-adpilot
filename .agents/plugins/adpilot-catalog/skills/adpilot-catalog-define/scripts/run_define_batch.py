@@ -1,5 +1,6 @@
 """Pre-built run_workflow script for Design-Time generation of attributes.yaml (DEFINE)."""
 
+import copy
 import json
 import re
 from pathlib import Path
@@ -33,6 +34,7 @@ _DCL_META_SCHEMA = {
     "additionalProperties": False,
 }
 
+# run_workflow's finish tool compiler rejects $defs/$ref JSON pointers, so inline all 3 levels.
 _ATTR_DEF_L3_SCHEMA = {
     "type": "object",
     "properties": {
@@ -57,105 +59,65 @@ _ATTR_DEF_L3_SCHEMA = {
             "items": {"type": "string"},
             "description": "Allowed measurement units (e.g. ['cm', 'mm'], ['kg', 'g']) for dimensional fields; null otherwise.",
         },
-        "x-dcl-meta": {"$ref": "#/$defs/DclMeta"},
+        "x-dcl-meta": copy.deepcopy(_DCL_META_SCHEMA),
     },
     "required": ["name", "type", "description", "enum", "items_type", "unit_enum", "x-dcl-meta"],
     "additionalProperties": False,
 }
 
-_ATTR_DEF_L2_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "name": {"type": "string"},
-        "type": {
-            "type": "string",
-            "enum": ["string", "number", "integer", "boolean", "object", "array"],
-        },
-        "description": {"type": "string"},
-        "enum": {
-            "type": ["array", "null"],
-            "items": {"type": "string"},
-        },
-        "items_type": {
-            "type": ["string", "null"],
-            "enum": ["string", "number", "integer", "boolean", "object", None],
-        },
-        "unit_enum": {
-            "type": ["array", "null"],
-            "items": {"type": "string"},
-        },
-        "properties": {
-            "type": ["array", "null"],
-            "items": {"$ref": "#/$defs/AttributeDefL3"},
-        },
-        "x-dcl-meta": {"$ref": "#/$defs/DclMeta"},
-    },
-    "required": [
-        "name",
-        "type",
-        "description",
-        "enum",
-        "items_type",
-        "unit_enum",
-        "properties",
-        "x-dcl-meta",
-    ],
-    "additionalProperties": False,
-}
 
-_ATTR_DEF_L1_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "name": {"type": "string"},
-        "type": {
-            "type": "string",
-            "enum": ["string", "number", "integer", "boolean", "object", "array"],
-        },
-        "description": {"type": "string"},
-        "enum": {
-            "type": ["array", "null"],
-            "items": {"type": "string"},
-        },
-        "items_type": {
-            "type": ["string", "null"],
-            "enum": ["string", "number", "integer", "boolean", "object", None],
-        },
-        "unit_enum": {
-            "type": ["array", "null"],
-            "items": {"type": "string"},
-        },
+def _make_attr_level_schema(child_schema: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "type": "object",
         "properties": {
-            "type": ["array", "null"],
-            "items": {"$ref": "#/$defs/AttributeDefL2"},
+            "name": {"type": "string"},
+            "type": {
+                "type": "string",
+                "enum": ["string", "number", "integer", "boolean", "object", "array"],
+            },
+            "description": {"type": "string"},
+            "enum": {
+                "type": ["array", "null"],
+                "items": {"type": "string"},
+            },
+            "items_type": {
+                "type": ["string", "null"],
+                "enum": ["string", "number", "integer", "boolean", "object", None],
+            },
+            "unit_enum": {
+                "type": ["array", "null"],
+                "items": {"type": "string"},
+            },
+            "properties": {
+                "type": ["array", "null"],
+                "items": copy.deepcopy(child_schema),
+            },
+            "x-dcl-meta": copy.deepcopy(_DCL_META_SCHEMA),
         },
-        "x-dcl-meta": {"$ref": "#/$defs/DclMeta"},
-    },
-    "required": [
-        "name",
-        "type",
-        "description",
-        "enum",
-        "items_type",
-        "unit_enum",
-        "properties",
-        "x-dcl-meta",
-    ],
-    "additionalProperties": False,
-}
+        "required": [
+            "name",
+            "type",
+            "description",
+            "enum",
+            "items_type",
+            "unit_enum",
+            "properties",
+            "x-dcl-meta",
+        ],
+        "additionalProperties": False,
+    }
+
+
+_ATTR_DEF_L2_SCHEMA = _make_attr_level_schema(_ATTR_DEF_L3_SCHEMA)
+_ATTR_DEF_L1_SCHEMA = _make_attr_level_schema(_ATTR_DEF_L2_SCHEMA)
 
 RESULT_SCHEMA = {
     "type": "object",
-    "$defs": {
-        "DclMeta": _DCL_META_SCHEMA,
-        "AttributeDefL3": _ATTR_DEF_L3_SCHEMA,
-        "AttributeDefL2": _ATTR_DEF_L2_SCHEMA,
-        "AttributeDefL1": _ATTR_DEF_L1_SCHEMA,
-    },
     "properties": {
         "attributes": {
             "type": "array",
             "minItems": 1,
-            "items": {"$ref": "#/$defs/AttributeDefL1"},
+            "items": _ATTR_DEF_L1_SCHEMA,
         }
     },
     "required": ["attributes"],
