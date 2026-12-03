@@ -83,4 +83,6 @@ description: >-
 
 ## Следующий шаг (Handoff)
 
-После создания или расширения веток для наполнения новых узлов рыночными отпечатками (`category_fingerprint.md`) перейди к атомарному навыку `adpilot-catalog-fingerprint` (`adpilot-catalog-cli plan-batch` + однопроходный `run_workflow`).
+После создания или расширения веток:
+1. Для наполнения узлов рыночными отпечатками (`category_fingerprint.md`) перейди к атомарному навыку `adpilot-catalog-fingerprint` (`adpilot-catalog-cli plan-batch` + однопроходный `run_workflow`).
+2. Для генерации канонических схем атрибутов (`attributes.yaml`) на листовых узлах поверх готовых `category_fingerprint.md` перейди к атомарному навыку `adpilot-catalog-define`.

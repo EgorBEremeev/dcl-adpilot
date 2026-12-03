@@ -1,7 +1,7 @@
 {
   "name": "adpilot-catalog",
-  "version": "1.0.0",
-  "description": "Инструменты и регламенты управления структурой каталогов AdPilot (CDF и adpilot-catalog-cli)",
+  "version": "1.1.0",
+  "description": "Инструменты и регламенты Design-Time моделирования каталогов AdPilot (CDF, adpilot-catalog-cli, Market_Context_Fingerprint и Attribute_Schema)",
   "author": {
     "name": "Egor Eremeev"
   }

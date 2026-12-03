@@ -6,10 +6,19 @@ description: >-
 
 # Генерация `Market_Context_Fingerprint` (`category_fingerprint.md`)
 
-Навык реализует операцию `RECONSTRUCT Entity('Market_Context_Fingerprint')` в Design-Time как атомарный шаг моделирования каталога перед синтезом схем атрибутов (`DEFINE Entity('Attribute_Schema')` / будущий `adpilot-catalog-define`).
+Навык реализует операцию `RECONSTRUCT Entity('Market_Context_Fingerprint')` в Design-Time как атомарный шаг моделирования каталога перед синтезом схем атрибутов (`DEFINE Entity('Attribute_Schema')` / навык `adpilot-catalog-define`).
 
 - **Модель исполнения:** однопроходная (one-shot / single-pass) генерация без цикла ревью-контроля качества; контроль качества остаётся на стороне менеджера каталога и последующего этапа проектирования схем.
 - **Порядок обхода:** строго **сверху вниз (`L1 -> L2 -> ... -> Ln`)** — отпечаток родительского узла подаётся на вход всем его дочерним узлам на следующем уровне.
+
+---
+
+## Жёсткие правила исполнения (обязательно!)
+
+1. **Только глобальная CLI-команда `adpilot-catalog-cli`:** вызывай установленную команду `adpilot-catalog-cli` напрямую. **ЗАПРЕЩЕНО** запускать `cli/adpilot_catalog_cli_v2.py` через `py -3`/`python` и пересоздавать `.venv` в `cli/`.
+2. **Временный файл плана — только в `$env:TEMP`:** передавай `--out "$env:TEMP\adpilot_fingerprint_plan.json"` (не оставляй `plan.json` в корне каталога) и удаляй его после завершения.
+3. **Сохранение `model_tier`:** передавай `"model_tier": "inherit"`, если пользователь явно не попросил другой уровень модели.
+4. **Без поллинга `run_workflow`:** после вызова `run_workflow` **НЕ** вызывай `manage_task` в цикле — заверши ход и дождись системного уведомления о завершении.
 
 ---
 
@@ -25,33 +34,35 @@ description: >-
 
 ### Шаг 1. Нарезка батча через CLI (`plan-batch`)
 
-Сформируй детерминированный уровневый план генерации (`catalog-batch-plan.v1`) в PowerShell из корня каталога (или укажи явный путь к плану во временной/scratch-директории):
+Сформируй детерминированный уровневый план генерации (`catalog-batch-plan.v1`) в PowerShell из корня каталога с выводом во временный файл `$env:TEMP\adpilot_fingerprint_plan.json`:
 
 ```powershell
+Push-Location "<ПУТЬ_К_КАТАЛОГУ>"
 # Только отсутствующие файлы в выбранной ветке (по умолчанию --mode missing):
-adpilot-catalog-cli plan-batch --branch <CATEGORY_ID|__ROOT__> --artifact fingerprint --mode missing --out fingerprint_plan.json
+adpilot-catalog-cli plan-batch --branch <CATEGORY_ID|__ROOT__> --artifact fingerprint --mode missing --out "$env:TEMP\adpilot_fingerprint_plan.json"
 
 # Полная перегенерация ветки:
-adpilot-catalog-cli plan-batch --branch <CATEGORY_ID> --artifact fingerprint --mode all --out fingerprint_plan.json
+# adpilot-catalog-cli plan-batch --branch <CATEGORY_ID> --artifact fingerprint --mode all --out "$env:TEMP\adpilot_fingerprint_plan.json"
+Pop-Location
 ```
 
-Проверь в сгенерированном `fingerprint_plan.json` блок `summary` (`total_in_branch`, `existing`, `to_generate`) и список уровней `levels[]`.
+Проверь в `$env:TEMP\adpilot_fingerprint_plan.json` блок `summary` (`total_in_branch`, `existing`, `to_generate`) и список уровней `levels[]`.
 
-- Если `summary.to_generate == 0`, генерация не требуется.
+- Если `summary.to_generate == 0`, генерация не требуется (удали временный план).
 - Если `summary.to_generate == 1`, допускается как запуск workflow-скрипта, так и прямая однопроходная запись одного `category_fingerprint.md` по правилам [references/market-context-fingerprint.md](references/market-context-fingerprint.md).
 
 ### Шаг 2. Оркестрация батча через готовый `run_workflow`
 
-Используй готовый скрипт [scripts/run_fingerprint_batch.py](scripts/run_fingerprint_batch.py) через инструмент `run_workflow` с параметром `ScriptPath` (не пиши одноразовый оркестратор с нуля):
+Используй готовый скрипт [scripts/run_fingerprint_batch.py](scripts/run_fingerprint_batch.py) через инструмент `run_workflow` с параметром `ScriptPath` (не пиши одноразовый оркестратор с нуля и **не полли** задачу после старта):
 
 ```python
 run_workflow(
     ScriptPath="c:/git/dcl-adpilot/.agents/plugins/adpilot-catalog/skills/adpilot-catalog-fingerprint/scripts/run_fingerprint_batch.py",
     Description="Generate category_fingerprint.md top-down for branch <CATEGORY_ID>",
     Args={
-        "plan_path": "<абсолютный_путь_к_fingerprint_plan.json>",
+        "plan_path": "<полный_путь_к_%TEMP%/adpilot_fingerprint_plan.json>",
         "reference_path": "c:/git/dcl-adpilot/.agents/plugins/adpilot-catalog/skills/adpilot-catalog-fingerprint/references/market-context-fingerprint.md",
-        "model_tier": "inherit",   # или "flash_lite" / "flash" / "pro" (по задаче и лимитам)
+        "model_tier": "inherit",
         "concurrency": 4
     },
 )
@@ -65,13 +76,13 @@ run_workflow(
 
 ### Шаг 3. Завершение и гигиена
 
-1. Убедись по логу и выводу `run_workflow`, что `total_generated` совпадает с `summary.to_generate`.
-2. Удали временный `fingerprint_plan.json`, если он был создан внутри каталога, либо храни его в scratch-директории сессии.
-3. Проверь выборочно созданные `category_fingerprint.md` на отсутствие запрещённых терминов («Атрибут», «Схема», «Поле») и передай ветку на обзор менеджеру каталога или в дальнейшее проектирование схем атрибутов.
+1. Удали временный файл плана (`Remove-Item "$env:TEMP\adpilot_fingerprint_plan.json" -Force`) и убедись, что в корне каталога не осталось `fingerprint_plan.json`.
+2. Убедись по логу и выводу `run_workflow`, что `total_generated` совпадает с `summary.to_generate`.
+3. Проверь выборочно созданные `category_fingerprint.md` на отсутствие запрещённых терминов («Атрибут», «Схема», «Поле») и передай ветку в навык `adpilot-catalog-define` для генерации `attributes.yaml`.
 
 ---
 
 ## Композиционность и режимы агента
 
-- Навык спроектирован как независимый строительный блок: в будущем он естественно комбинируется в конвейер `adpilot-catalog-fingerprint` → `adpilot-catalog-define` (`DEFINE Entity('Attribute_Schema')`).
+- Навык комбинируется в конвейер `adpilot-catalog-hierarchy` → `adpilot-catalog-fingerprint` → `adpilot-catalog-define` (`DEFINE Entity('Attribute_Schema')`).
 - При работе в мультиагентных сессиях (`/swarm` или `/teamwork`) координатор может использовать этот же `fingerprint_plan.json` от `adpilot-catalog-cli plan-batch` для распределения подузлов уровня между воркерами с сохранением барьера синхронизации между уровнями.

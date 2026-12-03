@@ -5,6 +5,7 @@ aliases:
   # Domain Entities (AD-Pilot)
   entities:
     Market_Context_Fingerprint: ad-pilot/entities/market_context_fingerprint/1.0
+    Attribute_Schema: ad-pilot/entities/attribute_schema/1.0
 
   # Domain-Specific Operations (AD-Pilot)
   operations:
