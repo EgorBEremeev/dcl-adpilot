@@ -48,17 +48,17 @@ description: >-
 
 1. **Предварительный аудит**:
    ```powershell
-   adpilot-catalog-cli audit
+   adpilot-catalog-cli catalog audit
    ```
    Убедиться, что проектируемые узлы появились в блоке `[PENDING]` и отсутствуют неожиданные расхождения.
 2. **Применение изменений к файловой системе**:
    ```powershell
-   adpilot-catalog-cli update
+   adpilot-catalog-cli catalog update
    ```
-   Команда создает недостающие каталоги, обновляет `.adpilot_catalog.state` и автоматически генерирует предкомпилированное дерево `.adpilot_catalog.tree.json` (используется в runtime сервисами `catalog-model-das` / `catalog-model-srv` Decisions API и командой `adpilot-catalog-cli plan-batch`). При необходимости переименования папок использовать `--rename` (или `--rename --silent`).
+   Команда создает недостающие каталоги, обновляет `.adpilot_catalog.state` и автоматически генерирует предкомпилированное дерево `.adpilot_catalog.tree.json` (используется в runtime сервисами `catalog-model-das` / `catalog-model-srv` Decisions API и командой `adpilot-catalog-cli batch plan`; схемы атрибутов эта команда не изменяет). При необходимости переименования папок использовать `--rename` (или `--rename --silent`).
 3. **Контрольный аудит (пост-валидация)**:
    ```powershell
-   adpilot-catalog-cli audit
+   adpilot-catalog-cli catalog audit
    ```
    Убедиться, что блок `[PENDING]` пуст, а структура полностью синхронизирована с файловой системой.
 
@@ -84,5 +84,5 @@ description: >-
 ## Следующий шаг (Handoff)
 
 После создания или расширения веток:
-1. Для наполнения узлов рыночными отпечатками (`category_fingerprint.md`) перейди к атомарному навыку `adpilot-catalog-fingerprint` (`adpilot-catalog-cli plan-batch` + однопроходный `run_workflow`).
-2. Для генерации канонических схем атрибутов (`attributes.yaml`) на листовых узлах поверх готовых `category_fingerprint.md` перейди к атомарному навыку `adpilot-catalog-define`.
+1. Для наполнения узлов рыночными отпечатками (`category_fingerprint.md`) перейди к атомарному навыку `adpilot-catalog-fingerprint` (`adpilot-catalog-cli batch plan` + однопроходный `run_workflow`).
+2. Для генерации дифференциальных схем атрибутов (`attributes.yaml` в формате `attribute-overlay.v1`) и компиляции эффективных листовых схем (`attributes.effective.yaml`) перейди к атомарному навыку `adpilot-catalog-define`.

@@ -1,5 +1,5 @@
 # INDEX: DCL AD-Pilot Attribution Language Configuration
-# Version: 3.0 (Post-Iteration 3)
+# Version: 3.1 (SP-016)
 
 aliases:
   # Domain Entities (AD-Pilot)
@@ -10,7 +10,7 @@ aliases:
   # Domain-Specific Operations (AD-Pilot)
   operations:
     RECONSTRUCT: ad-pilot/operations/reconstruct/2.3
-    DEFINE: ad-pilot/operations/define/4.3
+    DEFINE: ad-pilot/operations/define/5.0
     ENRICH: ad-pilot/operations/enrich/1.4
     EXTRACT: ad-pilot/operations/extract/1.3
 

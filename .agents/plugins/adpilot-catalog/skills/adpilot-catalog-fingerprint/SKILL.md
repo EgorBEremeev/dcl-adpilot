@@ -1,7 +1,7 @@
 ---
 name: adpilot-catalog-fingerprint
 description: >-
-  Атомарный Design-Time навык однопроходной (one-shot) генерации рыночных отпечатков категорий (`category_fingerprint.md`, DCL Entity `Market_Context_Fingerprint`) сверху вниз по ветке или всему каталогу AdPilot с использованием `adpilot-catalog-cli plan-batch` и готового `run_workflow`-скрипта.
+  Атомарный Design-Time навык однопроходной (one-shot) генерации рыночных отпечатков категорий (`category_fingerprint.md`, DCL Entity `Market_Context_Fingerprint`) сверху вниз по ветке или всему каталогу AdPilot с использованием `adpilot-catalog-cli batch plan` и готового `run_workflow`-скрипта.
 ---
 
 # Генерация `Market_Context_Fingerprint` (`category_fingerprint.md`)
@@ -25,24 +25,27 @@ description: >-
 ## Предусловия
 
 1. В корне каталога (например, `C:\GoogleDriveCommerce\foto-inventory\catalog_family_household`) присутствуют актуальные `.adpilot_catalog.state` и предкомпилированное дерево `.adpilot_catalog.tree.json`.
-   - Если `.adpilot_catalog.tree.json` отсутствует или менялись `.definitions/*.yaml`, сначала выполни синхронизацию через навык `adpilot-catalog-hierarchy` (`adpilot-catalog-cli update`).
+   - Если `.adpilot_catalog.tree.json` отсутствует или менялись `.definitions/*.yaml`, сначала выполни синхронизацию через навык `adpilot-catalog-hierarchy` (`adpilot-catalog-cli catalog update`).
 2. Прочитана памятка контракта сущности: [references/market-context-fingerprint.md](references/market-context-fingerprint.md) (соответствует `adpilot-core/entities/market_context_fingerprint_v1.0.yaml`).
 
 ---
 
 ## Пошаговый регламент
 
-### Шаг 1. Нарезка батча через CLI (`plan-batch`)
+### Шаг 1. Нарезка батча через CLI (`batch plan`)
 
 Сформируй детерминированный уровневый план генерации (`catalog-batch-plan.v1`) в PowerShell из корня каталога с выводом во временный файл `$env:TEMP\adpilot_fingerprint_plan.json`:
 
 ```powershell
 Push-Location "<ПУТЬ_К_КАТАЛОГУ>"
 # Только отсутствующие файлы в выбранной ветке (по умолчанию --mode missing):
-adpilot-catalog-cli plan-batch --branch <CATEGORY_ID|__ROOT__> --artifact fingerprint --mode missing --out "$env:TEMP\adpilot_fingerprint_plan.json"
+adpilot-catalog-cli batch plan --branch <CATEGORY_ID|__ROOT__|ALL> --artifact fingerprint --mode missing --out "$env:TEMP\adpilot_fingerprint_plan.json"
+
+# С недостающими вертикальными предками от L0 до целевой ветки:
+# adpilot-catalog-cli batch plan --branch <CATEGORY_ID> --artifact fingerprint --mode missing --include-ancestors --out "$env:TEMP\adpilot_fingerprint_plan.json"
 
 # Полная перегенерация ветки:
-# adpilot-catalog-cli plan-batch --branch <CATEGORY_ID> --artifact fingerprint --mode all --out "$env:TEMP\adpilot_fingerprint_plan.json"
+# adpilot-catalog-cli batch plan --branch <CATEGORY_ID> --artifact fingerprint --mode all --out "$env:TEMP\adpilot_fingerprint_plan.json"
 Pop-Location
 ```
 
@@ -85,4 +88,4 @@ run_workflow(
 ## Композиционность и режимы агента
 
 - Навык комбинируется в конвейер `adpilot-catalog-hierarchy` → `adpilot-catalog-fingerprint` → `adpilot-catalog-define` (`DEFINE Entity('Attribute_Schema')`).
-- При работе в мультиагентных сессиях (`/swarm` или `/teamwork`) координатор может использовать этот же `fingerprint_plan.json` от `adpilot-catalog-cli plan-batch` для распределения подузлов уровня между воркерами с сохранением барьера синхронизации между уровнями.
+- При работе в мультиагентных сессиях (`/swarm` или `/teamwork`) координатор может использовать этот же `fingerprint_plan.json` от `adpilot-catalog-cli batch plan` для распределения подузлов уровня между воркерами с сохранением барьера синхронизации между уровнями.

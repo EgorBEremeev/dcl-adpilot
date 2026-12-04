@@ -1,8 +1,9 @@
-"""Pre-built run_workflow script for Design-Time generation of attributes.yaml (DEFINE)."""
+"""Pre-built run_workflow script for Design-Time compositional generation of attributes.yaml (define_v5.0)."""
 
 import copy
 import json
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ except ImportError:
 
 
 MAX_FINGERPRINT_CHARS = 24000
+OVERLAY_SCHEMA_VERSION = "attribute-overlay.v1"
 
 _DCL_META_SCHEMA = {
     "type": "object",
@@ -34,7 +36,7 @@ _DCL_META_SCHEMA = {
     "additionalProperties": False,
 }
 
-# run_workflow's finish tool compiler rejects $defs/$ref JSON pointers, so inline all 3 levels.
+# run_workflow's finish tool compiler rejects $defs/$ref JSON pointers, so inline all schemas.
 _ATTR_DEF_L3_SCHEMA = {
     "type": "object",
     "properties": {
@@ -111,16 +113,57 @@ def _make_attr_level_schema(child_schema: dict[str, Any]) -> dict[str, Any]:
 _ATTR_DEF_L2_SCHEMA = _make_attr_level_schema(_ATTR_DEF_L3_SCHEMA)
 _ATTR_DEF_L1_SCHEMA = _make_attr_level_schema(_ATTR_DEF_L2_SCHEMA)
 
+_REFINE_PATCH_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "path": {
+            "type": "string",
+            "description": "Exact dot-path of an inherited attribute in Parent_Effective_Schema (e.g. 'dimensions.seat_height').",
+        },
+        "description": {"type": ["string", "null"]},
+        "enum": {
+            "type": ["array", "null"],
+            "items": {"type": "string"},
+        },
+        "unit_enum": {
+            "type": ["array", "null"],
+            "items": {"type": "string"},
+        },
+        "x-dcl-meta": {
+            "type": ["object", "null"],
+            "properties": copy.deepcopy(_DCL_META_SCHEMA["properties"]),
+            "required": list(_DCL_META_SCHEMA["required"]),
+            "additionalProperties": False,
+        },
+    },
+    "required": ["path", "description", "enum", "unit_enum", "x-dcl-meta"],
+    "additionalProperties": False,
+}
+
 RESULT_SCHEMA = {
     "type": "object",
     "properties": {
-        "attributes": {
+        "inherit": {
+            "type": "boolean",
+            "description": "True to inherit Parent_Effective_Schema (default is-a); False to reset inheritance for non-is-a subtrees (parts, accessories, chemicals).",
+        },
+        "exclude": {
             "type": "array",
-            "minItems": 1,
+            "items": {"type": "string"},
+            "description": "Dot-paths of inherited parent fields to remove on this level ([] if none).",
+        },
+        "refine": {
+            "type": "array",
+            "items": _REFINE_PATCH_SCHEMA,
+            "description": "Targeted patches (description/enum/unit_enum/x-dcl-meta reweight) on existing inherited dot-paths ([] if none).",
+        },
+        "add": {
+            "type": "array",
             "items": _ATTR_DEF_L1_SCHEMA,
-        }
+            "description": "New differential attributes for this level ([] for empty identity delta when parents cover everything).",
+        },
     },
-    "required": ["attributes"],
+    "required": ["inherit", "exclude", "refine", "add"],
     "additionalProperties": False,
 }
 
@@ -128,17 +171,20 @@ _YAML_RESERVED = frozenset({"true", "false", "null", "yes", "no", "on", "off", "
 _SAFE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*$")
 
 
-def _convert_attributes_to_storage(
+def _convert_attributes(
     inferred_attributes: list[dict[str, Any]],
+    *,
+    expand_units: bool,
 ) -> dict[str, dict[str, Any]]:
-    """Convert AttributeDefL1/L2/L3 list into DAS attributes.yaml storage dict (parity with catalog-model-srv)."""
-    storage: dict[str, dict[str, Any]] = {}
+    """Shared converter from AttributeDefL1/L2/L3 list to logical overlay dict or expanded storage dict."""
+    result: dict[str, dict[str, Any]] = {}
     for attr in inferred_attributes:
         if not isinstance(attr, dict):
             continue
         name = attr.get("name")
-        if not name:
+        if not name or not str(name).strip():
             continue
+        name_str = str(name).strip()
 
         entry: dict[str, Any] = {
             k: v
@@ -158,28 +204,31 @@ def _convert_attributes_to_storage(
         attr_type = attr.get("type")
         child_props = attr.get("properties")
         if attr_type in ("number", "integer") and clean_unit_enum:
-            base_desc = entry.get("description") or name
-            value_prop: dict[str, Any] = {
-                "type": attr_type,
-                "description": f"Числовое значение: {base_desc}",
-            }
-            unit_prop: dict[str, Any] = {
-                "type": "string",
-                "description": f"Единица измерения ({', '.join(clean_unit_enum)}).",
-                "enum": clean_unit_enum,
-            }
-            if isinstance(entry.get("x-dcl-meta"), dict):
-                value_prop["x-dcl-meta"] = dict(entry["x-dcl-meta"])
-                unit_prop["x-dcl-meta"] = dict(entry["x-dcl-meta"])
-            entry["type"] = "object"
-            entry.pop("enum", None)
-            entry["properties"] = {
-                "value": value_prop,
-                "unit": unit_prop,
-            }
+            if expand_units:
+                base_desc = entry.get("description") or name_str
+                value_prop: dict[str, Any] = {
+                    "type": attr_type,
+                    "description": f"Числовое значение: {base_desc}",
+                }
+                unit_prop: dict[str, Any] = {
+                    "type": "string",
+                    "description": f"Единица измерения ({', '.join(clean_unit_enum)}).",
+                    "enum": clean_unit_enum,
+                }
+                if isinstance(entry.get("x-dcl-meta"), dict):
+                    value_prop["x-dcl-meta"] = dict(entry["x-dcl-meta"])
+                    unit_prop["x-dcl-meta"] = dict(entry["x-dcl-meta"])
+                entry["type"] = "object"
+                entry.pop("enum", None)
+                entry["properties"] = {
+                    "value": value_prop,
+                    "unit": unit_prop,
+                }
+            else:
+                entry["unit_enum"] = clean_unit_enum
         elif attr_type == "object":
             if isinstance(child_props, list) and child_props:
-                entry["properties"] = _convert_attributes_to_storage(child_props)
+                entry["properties"] = _convert_attributes(child_props, expand_units=expand_units)
             elif isinstance(child_props, dict) and child_props:
                 entry["properties"] = child_props
         elif attr_type == "array":
@@ -187,26 +236,37 @@ def _convert_attributes_to_storage(
             if items_type == "object" and isinstance(child_props, list) and child_props:
                 entry["items"] = {
                     "type": "object",
-                    "properties": _convert_attributes_to_storage(child_props),
+                    "properties": _convert_attributes(child_props, expand_units=expand_units),
                 }
             else:
                 entry["items"] = {"type": items_type}
 
-        storage[name] = entry
-    return storage
+        result[name_str] = entry
+    return result
 
 
-def _validate_storage_schema(storage: dict[str, dict[str, Any]], cid: str) -> None:
-    """Validate structural invariants of converted attributes.yaml storage dict."""
-    if not isinstance(storage, dict) or not storage:
-        raise RuntimeError(f"Converted attributes schema for '{cid}' is empty.")
+def _convert_attributes_to_storage(
+    inferred_attributes: list[dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """Convert AttributeDefL1/L2/L3 list into expanded storage dict (parity with catalog-model-srv)."""
+    return _convert_attributes(inferred_attributes, expand_units=True)
 
+
+def _convert_attributes_to_overlay_dict(
+    inferred_attributes: list[dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """Convert AttributeDefL1/L2/L3 list into compact logical dict with unit_enum (attribute-overlay.v1)."""
+    return _convert_attributes(inferred_attributes, expand_units=False)
+
+
+def _validate_node_tree(nodes: dict[str, dict[str, Any]], cid: str, *, require_expanded: bool) -> None:
     def _check_node(node_name: str, node_def: Any, depth: int) -> None:
         if not isinstance(node_def, dict):
             raise RuntimeError(f"[{cid}] Node '{node_name}' must be a mapping.")
-        if depth > 4:
+        max_depth = 4 if require_expanded else 3
+        if depth > max_depth:
             raise RuntimeError(f"[{cid}] Excessive nesting depth ({depth}) at '{node_name}'.")
-        if "unit_enum" in node_def:
+        if require_expanded and "unit_enum" in node_def:
             raise RuntimeError(f"[{cid}] Unexpanded 'unit_enum' found at '{node_name}'.")
         meta = node_def.get("x-dcl-meta")
         if not isinstance(meta, dict) or not all(
@@ -216,17 +276,91 @@ def _validate_storage_schema(storage: dict[str, dict[str, Any]], cid: str) -> No
         ntype = node_def.get("type")
         if not ntype:
             raise RuntimeError(f"[{cid}] Missing 'type' at '{node_name}'.")
-        props = node_def.get("properties")
-        if isinstance(props, dict):
-            for child_k, child_v in props.items():
-                _check_node(f"{node_name}.{child_k}", child_v, depth + 1)
+        if ntype == "object":
+            props = node_def.get("properties")
+            if isinstance(props, dict):
+                if not props:
+                    raise RuntimeError(f"[{cid}] Empty 'properties' on object '{node_name}'.")
+                for child_k, child_v in props.items():
+                    _check_node(f"{node_name}.{child_k}", child_v, depth + 1)
         items = node_def.get("items")
         if isinstance(items, dict) and isinstance(items.get("properties"), dict):
             for child_k, child_v in items["properties"].items():
                 _check_node(f"{node_name}[].{child_k}", child_v, depth + 1)
 
-    for root_k, root_v in storage.items():
+    for root_k, root_v in nodes.items():
         _check_node(root_k, root_v, 1)
+
+
+def _validate_storage_schema(storage: dict[str, dict[str, Any]], cid: str) -> None:
+    """Validate structural invariants of converted expanded storage dict."""
+    if not isinstance(storage, dict) or not storage:
+        raise RuntimeError(f"Converted attributes schema for '{cid}' is empty.")
+    _validate_node_tree(storage, cid, require_expanded=True)
+
+
+def _build_overlay_envelope(result: dict[str, Any], cid: str) -> dict[str, Any]:
+    """Convert structured RESULT_SCHEMA output into attribute-overlay.v1 YAML dict."""
+    if not isinstance(result, dict):
+        raise RuntimeError(f"Worker for {cid} returned non-dict result: {type(result).__name__}")
+
+    inherit_raw = result.get("inherit", True)
+    if not isinstance(inherit_raw, bool):
+        raise RuntimeError(f"[{cid}] Field 'inherit' must be boolean, got {type(inherit_raw).__name__}")
+
+    exclude_raw = result.get("exclude") or []
+    if not isinstance(exclude_raw, list):
+        raise RuntimeError(f"[{cid}] Field 'exclude' must be a list.")
+    exclude_clean = [str(p).strip() for p in exclude_raw if isinstance(p, str) and p.strip()]
+
+    refine_raw = result.get("refine") or []
+    if not isinstance(refine_raw, list):
+        raise RuntimeError(f"[{cid}] Field 'refine' must be a list.")
+    refine_dict: dict[str, dict[str, Any]] = {}
+    for item in refine_raw:
+        if not isinstance(item, dict):
+            raise RuntimeError(f"[{cid}] Entry in 'refine' must be a dict.")
+        dot_path = str(item.get("path") or "").strip()
+        if not dot_path:
+            raise RuntimeError(f"[{cid}] Entry in 'refine' has empty 'path'.")
+        patch: dict[str, Any] = {}
+        if item.get("description") is not None:
+            desc = str(item["description"]).strip()
+            if desc:
+                patch["description"] = desc
+        if item.get("enum") is not None:
+            enum_vals = [str(v).strip() for v in item["enum"] if isinstance(v, str) and v.strip()]
+            if enum_vals:
+                patch["enum"] = enum_vals
+        if item.get("unit_enum") is not None:
+            unit_vals = [
+                str(u).strip() for u in item["unit_enum"] if isinstance(u, str) and u.strip()
+            ]
+            if unit_vals:
+                patch["unit_enum"] = unit_vals
+        if item.get("x-dcl-meta") is not None:
+            patch["x-dcl-meta"] = item["x-dcl-meta"]
+        if not patch:
+            raise RuntimeError(f"[{cid}] Empty refine patch for path '{dot_path}'.")
+        refine_dict[dot_path] = patch
+
+    add_raw = result.get("add") or []
+    if not isinstance(add_raw, list):
+        raise RuntimeError(f"[{cid}] Field 'add' must be a list.")
+    add_dict = _convert_attributes_to_overlay_dict(add_raw)
+    if add_dict:
+        _validate_node_tree(add_dict, cid, require_expanded=False)
+
+    envelope: dict[str, Any] = {"schema_version": OVERLAY_SCHEMA_VERSION}
+    if inherit_raw is False:
+        envelope["inherit"] = False
+    if exclude_clean:
+        envelope["exclude"] = exclude_clean
+    if refine_dict:
+        envelope["refine"] = refine_dict
+    if add_dict:
+        envelope["add"] = add_dict
+    return envelope
 
 
 def _format_yaml_key(key: str) -> str:
@@ -340,47 +474,106 @@ def _read_fingerprint(node: dict[str, Any]) -> str:
     return text
 
 
-def _build_node_prompt(node: dict[str, Any], reference_text: str, fp_text: str) -> str:
+def _run_cli_schemas(catalog_root: str, args_list: list[str], *, check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["adpilot-catalog-cli", "schemas", *args_list],
+        cwd=catalog_root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=check,
+    )
+
+
+def _resolve_parents_schema(catalog_root: str, cid: str) -> dict[str, Any]:
+    proc = _run_cli_schemas(
+        catalog_root,
+        ["resolve", "--category", cid, "--parents-only", "--format", "json"],
+        check=True,
+    )
+    return json.loads(proc.stdout)
+
+
+def _build_node_prompt(
+    node: dict[str, Any],
+    reference_text: str,
+    fp_text: str,
+    parent_resolved: dict[str, Any],
+) -> str:
     ancestors = node.get("ancestors") or []
     siblings = node.get("siblings") or []
     is_leaf = bool(node.get("is_leaf", False))
-    node_kind = "листовая категория" if is_leaf else "промежуточная (родительская) категория"
-    if is_leaf:
+    level = int(node.get("level", 1))
+    cid = node["category_id"]
+
+    if level == 0 or cid == "__ROOT__":
+        node_kind = "корневая конституция каталога (L0)"
         scope_guidance = (
-            "Целевой узел — ЛИСТОВАЯ категория: синтезируй полную самодостаточную схему характеристик листа "
-            "(до внедрения runtime-слияния ADPS-2.3 не опускай базовые конституционные свойства, унаследованные от предков)."
+            "Целевой узел — КОРЕНЬ КАТАЛОГА (L0): задай только предельно универсальные конституционные "
+            "атрибуты всего каталога (без отраслевой специфики отдельных веток)."
+        )
+    elif is_leaf:
+        node_kind = "листовая категория"
+        scope_guidance = (
+            "Целевой узел — ЛИСТОВАЯ категория: синтезируй ТОЛЬКО дифференциальную дельту относительно "
+            "`Parent_Effective_Schema` (либо пустую дельту ∅ при достаточности предков, либо `inherit: false` "
+            "для нетаксономической ветки вроде запчастей/чехлов/химии). НЕ дублируй оси предков!"
         )
     else:
+        node_kind = "промежуточная (родительская) категория"
         scope_guidance = (
-            "Целевой узел — ПРОМЕЖУТОЧНАЯ (нелистовая) категория: опираясь на её `category_fingerprint.md`, "
-            "синтезируй обобщённое каноническое ядро общих для всего поддерева характеристик (фундаментальные оси и конструктивно-материальный каркас ветки, будущая база для композиционного слияния ADPS-2.3), "
-            "НЕ перетягивая узкоспецифичные поля отдельных листовых подкатегорий."
+            "Целевой узел — ПРОМЕЖУТОЧНАЯ (нелистовая) категория: синтезируй ТОЛЬКО общую для всего "
+            "дочернего поддерева дельту поверх `Parent_Effective_Schema`, не перетягивая узкие поля "
+            "отдельных листьев и не дублируя уже унаследованные от предков оси."
         )
-    return f"""Выполни операцию `DEFINE Entity('Attribute_Schema') FROM Entity('Market_Context_Fingerprint') USING AXES_MODEL` для одной товарной категории каталога AdPilot.
+
+    parent_logical = parent_resolved.get("effective_logical") or {}
+    parent_sources = parent_resolved.get("sources") or {}
+    parent_section = (
+        json.dumps(
+            {
+                "effective_logical": parent_logical,
+                "sources": parent_sources,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        if parent_logical
+        else "{}"
+    )
+
+    return f"""Выполни дифференциальную операцию `DEFINE Entity('Attribute_Schema') FROM Entity('Market_Context_Fingerprint'), Parent_Effective_Schema USING AXES_MODEL` (контракт `define_v5.0`) для одной товарной категории каталога AdPilot.
 
 ВАЖНО:
 - НЕ вызывай никакие инструменты чтения, редактирования файлов или выполнения команд.
-- Всю схему верни ОДНИМ вызовом инструмента `finish` в строгом JSON-контракте `{{"attributes": [...]}}`.
-- Каждый узел (объект, список и лист) обязан содержать `x-dcl-meta`, а неиспользуемые поля (`enum`, `items_type`, `unit_enum`, `properties`) должны быть `null`.
-- Все измеримые числовые характеристики задавай с непустым `unit_enum` (НЕ создавай вручную `{{value, unit}}` и не пиши единицы в имени ключа или `description`).
+- Всю дельту верни ОДНИМ вызовом инструмента `finish` в строгом JSON-контракте `{{"inherit": ..., "exclude": [...], "refine": [...], "add": [...]}}`.
+- Каждый узел в `add` обязан содержать `x-dcl-meta`, а неиспользуемые поля (`enum`, `items_type`, `unit_enum`, `properties`) должны быть `null`.
+- Все измеримые числовые характеристики задавай с непустым `unit_enum` (НЕ создавай вручную `{{value, unit}}` и не пиши единицы в ключе или `description`).
+- НЕ дублируй в `add` поля, уже присутствующие в `Parent_Effective_Schema` (для корректировки используй `refine`, для снятия — `exclude`, для сброса не-`is-a` ветки — `inherit: false`; если предков достаточно — верни пустую дельту `inherit: true, exclude: [], refine: [], add: []`).
 - {scope_guidance}
 
 ---
-# Регламент синтеза схемы атрибутов (`define_v4.3` + 3-Осевая Модель)
+# Регламент синтеза схемы атрибутов (`define_v5.0` + 3-Осевая Модель)
 {reference_text}
 
 ---
 # Метаданные целевой категории
-- `category_id`: `{node['category_id']}`
+- `category_id`: `{cid}`
 - `name_ru`: {node.get('name_ru') or ''}
 - `name_en`: {node.get('name_en') or ''}
 - `description_ru`: {node.get('description_ru') or ''}
-- `level`: L{node.get('level')} ({node_kind})
+- `level`: L{level} ({node_kind})
 - `path`: `{node.get('path') or ''}`
 - Цепочка предков: {_format_ancestors(ancestors)}
 
 ## Смежные категории того же уровня (Siblings)
 {_format_siblings(siblings)}
+
+---
+# Унаследованная эффективная схема предков (`Parent_Effective_Schema`)
+```json
+{parent_section}
+```
 
 ---
 # Market_Context_Fingerprint (`category_fingerprint.md`)
@@ -405,6 +598,11 @@ if plan.get("artifact") != "attributes":
     raise ValueError(
         f"Unsupported plan artifact: {plan.get('artifact')!r}; expected 'attributes'"
     )
+
+catalog_root_raw = plan.get("catalog_root")
+if not catalog_root_raw:
+    raise ValueError("Plan JSON is missing 'catalog_root'.")
+catalog_root = str(Path(catalog_root_raw).resolve())
 
 reference_text = reference_path.read_text(encoding="utf-8").strip()
 model_tier = args.get("model_tier") or "pro"
@@ -438,36 +636,72 @@ async def _run_node(node: dict[str, Any]) -> dict[str, Any] | None:
         log(f"Skipped {cid}: missing category_fingerprint.md")
         return None
 
-    prompt = _build_node_prompt(node, reference_text, fp_text)
-    result = await agent(
-        prompt=prompt,
-        schema=RESULT_SCHEMA,
-        role=f"Define {cid}",
-        type_name="self",
-        workspace="inherit",
-        model=model_tier,
-    )
-    if not isinstance(result, dict):
-        raise RuntimeError(f"Worker for {cid} returned non-dict result: {type(result).__name__}")
+    parent_resolved = _resolve_parents_schema(catalog_root, cid)
+    prompt = _build_node_prompt(node, reference_text, fp_text, parent_resolved)
 
-    raw_attrs = result.get("attributes")
-    if not isinstance(raw_attrs, list) or not raw_attrs:
-        raise RuntimeError(f"Worker for {cid} returned empty or invalid 'attributes'.")
-
-    storage_schema = _convert_attributes_to_storage(raw_attrs)
-    _validate_storage_schema(storage_schema, cid)
-
-    yaml_text = _serialize_yaml(storage_schema)
     target_path = Path(node["target_file"])
     target_path.parent.mkdir(parents=True, exist_ok=True)
-    target_path.write_text(yaml_text, encoding="utf-8")
 
-    log(f"Wrote {cid} -> {target_path.as_posix()} ({len(storage_schema)} root attrs, {len(yaml_text)} chars)")
+    last_error = ""
+    envelope: dict[str, Any] = {}
+    yaml_text = ""
+
+    for attempt in (1, 2):
+        attempt_prompt = (
+            prompt
+            if attempt == 1
+            else (
+                f"{prompt}\n\n---\n# ОШИБКА ВАЛИДАЦИИ ПРЕДЫДУЩЕЙ ПОПЫТКИ (ИСПРАВЬ)\n"
+                f"Предыдущий оверлей не прошёл проверку `adpilot-catalog-cli schemas resolve --category {cid}`:\n"
+                f"{last_error}\n"
+                "Устрани причину (дублирование предка в `add`, несуществующий dot-путь в `exclude`/`refine`, глубину > 3 или невалидную мета-разметку) и верни исправленный результат через `finish`."
+            )
+        )
+        result = await agent(
+            prompt=attempt_prompt,
+            schema=RESULT_SCHEMA,
+            role=f"Define {cid}" if attempt == 1 else f"Define {cid} retry",
+            type_name="self",
+            workspace="inherit",
+            model=model_tier,
+        )
+        try:
+            envelope = _build_overlay_envelope(result, cid)
+            yaml_text = _serialize_yaml(envelope)
+            target_path.write_text(yaml_text, encoding="utf-8")
+            val_proc = _run_cli_schemas(
+                catalog_root,
+                ["resolve", "--category", cid, "--format", "json"],
+                check=False,
+            )
+            if val_proc.returncode == 0:
+                resolved_self = json.loads(val_proc.stdout)
+                break
+            last_error = (val_proc.stderr or val_proc.stdout or f"exit {val_proc.returncode}").strip()
+        except Exception as exc:
+            last_error = str(exc)
+
+        log(f"Validation failed for {cid} on attempt {attempt}: {last_error}")
+        if attempt == 2:
+            raise RuntimeError(f"Failed to produce valid overlay for '{cid}' after retry: {last_error}")
+
+    effective_attrs_count = int(resolved_self.get("leaf_attributes", 0))
+    add_count = len(envelope.get("add") or {})
+    log(
+        f"Wrote overlay {cid} -> {target_path.as_posix()} "
+        f"(inherit={envelope.get('inherit', True)}, add={add_count}, "
+        f"exclude={len(envelope.get('exclude') or [])}, refine={len(envelope.get('refine') or {})}, "
+        f"effective_leaf_attrs={effective_attrs_count})"
+    )
     return {
         "category_id": cid,
         "level": node.get("level"),
         "target_file": target_path.as_posix(),
-        "root_attributes": len(storage_schema),
+        "inherit": envelope.get("inherit", True),
+        "add_count": add_count,
+        "exclude_count": len(envelope.get("exclude") or []),
+        "refine_count": len(envelope.get("refine") or {}),
+        "effective_leaf_attributes": effective_attrs_count,
         "chars": len(yaml_text),
     }
 
@@ -490,12 +724,24 @@ all_level_results = await pipeline(levels, _run_level)
 for lvl_res in all_level_results:
     generated_files.extend(lvl_res)
 
+branch_id = str(plan.get("branch_id") or "ALL")
+compile_stdout = ""
+if generated_files:
+    phase(f"Compiling effective schemas for branch {branch_id}")
+    compile_proc = _run_cli_schemas(
+        catalog_root,
+        ["compile", "--branch", branch_id],
+        check=True,
+    )
+    compile_stdout = compile_proc.stdout.strip()
+
 summary = {
-    "branch_id": plan.get("branch_id"),
+    "branch_id": branch_id,
     "model_tier": model_tier,
     "concurrency": concurrency,
     "levels_processed": len(levels),
     "total_generated": len(generated_files),
+    "compile_output": compile_stdout,
     "files": generated_files,
 }
 print(json.dumps(summary, ensure_ascii=False, indent=2))

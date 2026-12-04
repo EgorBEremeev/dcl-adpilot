@@ -1,20 +1,20 @@
 ---
 name: adpilot-catalog-define
 description: >-
-  Атомарный Design-Time навык однопроходной генерации канонических ядер схем атрибутов (`attributes.yaml`, DCL Entity `Attribute_Schema`, контракт `define_v4.3`) сверху вниз для всех узлов ветки или листовых категорий каталога AdPilot поверх готовых `category_fingerprint.md`.
+  Атомарный Design-Time навык однопроходной композиционной генерации дифференциальных схем атрибутов (`attributes.yaml` в формате `attribute-overlay.v1`, DCL Entity `Attribute_Schema`, контракт `define_v5.0`) сверху вниз и компиляции эффективных листовых схем (`attributes.effective.yaml`) по ветке или всему каталогу AdPilot поверх готовых `category_fingerprint.md`.
 ---
 
-# Генерация `Attribute_Schema` (`attributes.yaml`)
+# Композиционная генерация `Attribute_Schema` (`attributes.yaml` → `attributes.effective.yaml`)
 
-Навык реализует Design-Time операцию `DEFINE Entity('Attribute_Schema') FROM Entity('Market_Context_Fingerprint') USING AXES_MODEL` сверху вниз по уровням иерархии (промежуточные узлы + листья по умолчанию, закладывая базу под композицию `ADPS-2.3`) на сильной модели (`pro` / `Hydrogen High`) без давления синхронного `60s` webhook SLA.
+Навык реализует Design-Time операцию `DEFINE Entity('Attribute_Schema') FROM Entity('Market_Context_Fingerprint'), Parent_Effective_Schema USING AXES_MODEL` (контракт `define_v5.0`) сверху вниз по уровням иерархии на сильной модели (`pro`) с последующей детерминированной компиляцией эффективных схем на листьях (`adpilot-catalog-cli schemas compile`) и проверкой качества (`adpilot-catalog-cli schemas audit`).
 
 ---
 
 ## Жёсткие правила исполнения (обязательно!)
 
-1. **Только глобальная CLI-команда `adpilot-catalog-cli`:** вызывай установленную команду `adpilot-catalog-cli` напрямую. **ЗАПРЕЩЕНО** запускать `cli/adpilot_catalog_cli_v2.py` через `py -3`/`python` и пересоздавать/трогать `.venv` в `cli/`.
+1. **Только глобальная CLI-команда `adpilot-catalog-cli`:** вызывай установленную команду `adpilot-catalog-cli` напрямую (`batch plan`, `schemas compile`, `schemas audit`, `schemas resolve`, `catalog update`). **ЗАПРЕЩЕНО** запускать `cli/adpilot_catalog_cli_v2.py` через `py -3`/`python` и трогать `.venv` в `cli/`.
 2. **Временный файл плана — только в `$env:TEMP`:** передавай `--out "$env:TEMP\adpilot_define_plan.json"` (никогда не сохраняй `plan.json` внутри директории каталога) и удаляй его после завершения.
-3. **Целевой `model_tier` — `"pro"` (`Hydrogen High`):** по умолчанию передавай в `Args` значение `"model_tier": "pro"`, если пользователь явно не попросил более лёгкую модель.
+3. **Целевой `model_tier` — `"pro"`:** по умолчанию передавай в `Args` значение `"model_tier": "pro"`, если пользователь явно не попросил более лёгкую модель.
 4. **Без поллинга `run_workflow`:** после вызова `run_workflow` **НЕ** вызывай `manage_task` в цикле — заверши ход (не вызывая больше инструментов) и дождись системного уведомления о завершении.
 
 ---
@@ -22,31 +22,35 @@ description: >-
 ## Предусловия
 
 1. В корне каталога (например, `C:\GoogleDriveCommerce\foto-inventory\catalog_family_household`) присутствуют актуальные `.adpilot_catalog.state` и `.adpilot_catalog.tree.json`.
-   - При изменениях `.definitions/*.yaml` сначала выполни `adpilot-catalog-cli update`.
-2. Для всех целевых узлов ветки (и промежуточных, и листовых) уже сгенерированы `category_fingerprint.md` (через навык `adpilot-catalog-fingerprint`).
-   - Если у части узлов отпечаток отсутствует, `plan-batch` предупредит о `missing_fingerprint > 0`, а `run_define_batch.py` остановится до старта воркеров с перечнем недостающих категорий.
-3. Прочитана памятка регламента синтеза: [references/attribute-schema-define.md](references/attribute-schema-define.md) (соответствует `ad-pilot/operations/define/4.3` и `ad-pilot/entities/attribute_schema/1.0`).
+   - При изменениях `.definitions/*.yaml` сначала выполни `adpilot-catalog-cli catalog update`.
+2. Рекомендуется наличие конституции корня каталога (`<root>/category_fingerprint.md` и `<root>/attributes.yaml` в формате `attribute-overlay.v1`).
+3. Для всех целевых узлов ветки (и предков при `--include-ancestors`) уже сгенерированы `category_fingerprint.md` (через `adpilot-catalog-fingerprint`).
+   - Если у части узлов отпечаток отсутствует, `batch plan` предупредит о `missing_fingerprint > 0`, а `run_define_batch.py` остановится до старта воркеров с перечнем недостающих категорий.
+4. Прочитана памятка регламента синтеза: [references/attribute-schema-define.md](references/attribute-schema-define.md) (соответствует `ad-pilot/operations/define/5.0` и `ad-pilot/entities/attribute_schema/1.0`).
 
 ---
 
 ## Пошаговый регламент
 
-### Шаг 1. Нарезка батча через CLI (`plan-batch`)
+### Шаг 1. Нарезка батча через CLI (`batch plan`)
 
-Перейди в корень каталога и сформируй поуровневый план (по умолчанию `--artifact attributes` включает **все** узлы ветки — как промежуточные, так и листовые, от верхних уровней к нижним; если нужны только листья, добавь `--leaves-only`):
+Перейди в корень каталога и сформируй поуровневый план сверху вниз (`--include-ancestors` добавляет недостающую вертикальную цепочку `L0 -> L1 -> ...` перед целевой веткой):
 
 ```powershell
 Push-Location "<ПУТЬ_К_КАТАЛОГУ>"
-adpilot-catalog-cli plan-batch --branch <CATEGORY_ID|__ROOT__> --artifact attributes --mode missing --out "$env:TEMP\adpilot_define_plan.json"
-# Для перегенерации всех существующих и новых узлов ветки:
-# adpilot-catalog-cli plan-batch --branch <CATEGORY_ID> --artifact attributes --mode all --out "$env:TEMP\adpilot_define_plan.json"
-# Для ограничения только листовыми категориями:
-# adpilot-catalog-cli plan-batch --branch <CATEGORY_ID> --artifact attributes --mode missing --leaves-only --out "$env:TEMP\adpilot_define_plan.json"
+# Только отсутствующие дельты в ветке и её вертикальной цепочке предков:
+adpilot-catalog-cli batch plan --branch <CATEGORY_ID|__ROOT__|ALL> --artifact attributes --mode missing --include-ancestors --out "$env:TEMP\adpilot_define_plan.json"
+
+# Полная перегенерация выбранной ветки (при готовых предках):
+# adpilot-catalog-cli batch plan --branch <CATEGORY_ID> --artifact attributes --mode all --out "$env:TEMP\adpilot_define_plan.json"
+
+# Полная перегенерация вместе с вертикальной цепочкой предков от L0:
+# adpilot-catalog-cli batch plan --branch <CATEGORY_ID> --artifact attributes --mode all --include-ancestors --out "$env:TEMP\adpilot_define_plan.json"
 Pop-Location
 ```
 
 Проверь в `$env:TEMP\adpilot_define_plan.json` блок `summary` (`total_in_branch`, `existing`, `to_generate`, `missing_fingerprint`).
-- Если `summary.to_generate == 0`, генерация не требуется (удали временный план и сообщи пользователю).
+- Если `summary.to_generate == 0`, генерация дельт не требуется — при необходимости запусти только `adpilot-catalog-cli schemas compile --branch <CATEGORY_ID>` и удали временный план.
 - Если `summary.missing_fingerprint > 0`, сначала сгенерируй недостающие `category_fingerprint.md` через `adpilot-catalog-fingerprint`.
 
 ### Шаг 2. Запуск готового `run_workflow`
@@ -56,7 +60,7 @@ Pop-Location
 ```python
 run_workflow(
     ScriptPath="c:/git/dcl-adpilot/.agents/plugins/adpilot-catalog/skills/adpilot-catalog-define/scripts/run_define_batch.py",
-    Description="Generate attributes.yaml for branch <CATEGORY_ID>",
+    Description="Generate overlay attributes.yaml top-down and compile effective schemas for <CATEGORY_ID>",
     Args={
         "plan_path": "<ПОЛНЫЙ_ПУТЬ_К_%TEMP%/adpilot_define_plan.json>",
         "reference_path": "c:/git/dcl-adpilot/.agents/plugins/adpilot-catalog/skills/adpilot-catalog-define/references/attribute-schema-define.md",
@@ -66,20 +70,29 @@ run_workflow(
 )
 ```
 
-Скрипт:
-1. Валидирует `schema_version == "catalog-batch-plan.v1"`, `artifact == "attributes"` и наличие непустых `category_fingerprint.md` у всех узлов плана (fail-fast).
-2. Запускает воркеров параллельными чанками по `concurrency`, строго соблюдая JSON Schema `AttributeDefL1/L2/L3` + `DclMeta`.
-3. Детерминированно разворачивает измеримые поля с `unit_enum` в `{value, unit}` (эквивалентно `catalog-model-srv`), валидирует `x-dcl-meta` и сохраняет `attributes.yaml` в UTF-8 без BOM.
+Что делает скрипт автоматически:
+1. Валидирует `schema_version == "catalog-batch-plan.v1"`, `artifact == "attributes"` и непустые `category_fingerprint.md` (fail-fast).
+2. Последовательно по уровням `L0 -> L1 -> ... -> Ln` для каждого узла вызывает `adpilot-catalog-cli schemas resolve --category <ID> --parents-only --format json`, передаёт эффективную схему предков воркеру `define_v5.0`, записывает компактную дельту `<node>/attributes.yaml` (`attribute-overlay.v1` с `unit_enum`, без ручного `{value, unit}`), и **сразу** проверяет композицию через `adpilot-catalog-cli schemas resolve --category <ID>` (при ошибке — 1 адресный retry).
+3. После прохождения всех уровней запускает `adpilot-catalog-cli schemas compile --branch <CATEGORY_ID>` для сборки `<leaf>/attributes.effective.yaml` (с развёрнутым `{value, unit}` и блоком `x-effective-meta`).
 
-### Шаг 3. Очистка и выборочная проверка
+### Шаг 3. Аудит качества, очистка и контроль
 
 1. Удали временный файл плана: `Remove-Item "$env:TEMP\adpilot_define_plan.json" -Force`.
-2. Убедись по выводу `run_workflow`, что `total_generated` совпадает с `summary.to_generate`.
-3. Выборочно проверь `1–2` сгенерированных `attributes.yaml` на наличие `x-dcl-meta`, развёрнутых `{value, unit}` (включая разделение собственного веса изделия и допустимой нагрузки `max_load`) и отсутствие мусора в каталоге.
+2. Выполни финальный аудит ветки из корня каталога:
+   ```powershell
+   Push-Location "<ПУТЬ_К_КАТАЛОГУ>"
+   adpilot-catalog-cli schemas audit --branch <CATEGORY_ID|ALL>
+   Pop-Location
+   ```
+   Убедись в отсутствии ошибок, устаревших `attributes.effective.yaml`, предупреждений о пропущенных промежуточных уровнях и немотивированных `3σ`-выбросов объёма (при `N >= 11`).
+3. Выборочно проверь:
+   - отсутствие дублирования унаследованных осей между предками и потомками;
+   - пустые дельты (`∅`) на однородных листьях и `inherit: false` на нетаксономических ветках (запчасти/чехлы/химия);
+   - корректные `attributes.effective.yaml` (с `x-effective-meta` и развёрнутыми `{value, unit}`) на листовых узлах.
 
 ---
 
 ## Композиционность
 
 - Замыкает Design-Time конвейер моделирования каталога: `adpilot-catalog-hierarchy` → `adpilot-catalog-fingerprint` → `adpilot-catalog-define`.
-- Сохраняемые `attributes.yaml` напрямую читаются через Google Drive (`catalog-model-das`) и преобразуются `catalog-model-srv` в `json_schema.v1` для `EXTRACT` без вызовов `RECONSTRUCT` и `DEFINE` в runtime.
+- В runtime (`catalog-model-das` → `catalog-model-srv /schema` → `EXTRACT`) читаются готовые `attributes.effective.yaml` с листа (с автоматическим пропуском корневых ключей `x-*`); синхронная runtime-генерация отключена.
