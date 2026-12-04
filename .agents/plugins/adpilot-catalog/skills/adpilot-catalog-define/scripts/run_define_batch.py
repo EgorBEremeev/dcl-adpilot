@@ -2,6 +2,7 @@
 
 import copy
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -475,9 +476,13 @@ def _read_fingerprint(node: dict[str, Any]) -> str:
 
 
 def _run_cli_schemas(catalog_root: str, args_list: list[str], *, check: bool = True) -> subprocess.CompletedProcess:
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
     return subprocess.run(
         ["adpilot-catalog-cli", "schemas", *args_list],
         cwd=catalog_root,
+        env=env,
         capture_output=True,
         text=True,
         encoding="utf-8",
