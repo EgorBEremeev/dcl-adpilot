@@ -37,7 +37,7 @@ metadata:
 
 1. Прочитай памятку [references/item-describe-guide.md](references/item-describe-guide.md), `<catalog_root>/attributes.inventory.yaml` (возьми `config.base_languages`), `<part_id>.yaml` и файлы категории (`attributes.effective.yaml`, `category_fingerprint.md`).
 2. Если пользователь явно не ограничил языки, генерируй `base_content` для **каждого** языка из `config.base_languages`.
-3. Для каждого языка сформируй `{lang, title, description, x-content-meta}` (`x-content-meta`: `lang`, `model_id`, `updated_at`, `source_stage: "describe"`).
+3. Для каждого языка сформируй `{title, description, x-content-meta}` (`x-content-meta`: `lang`, `updated_at`, `source_stage: "describe"`). **НЕ указывай и НЕ выдумывай** в `model_id` тир-алиасы (`"inherit"`, `"flash"`, `"flash_lite"`, `"pro"`) — просто опусти `model_id` (или передай реальный ID через `--model-id` только вне Antigravity/Codex): `adpilot-inventory-cli item patch-section` детерминированно определит фактический `model_id` по телеметрии активной сессии.
 4. Запиши каждую языковую запись безопасно через `adpilot-inventory-cli item patch-section` (передавая JSON через временный файл в `$env:TEMP` и удаляя его после записи), чтобы сохранить все остальные поля карточки и многострочный YAML `|`:
    ```powershell
    $payload | Set-Content "$env:TEMP\desc_entry.json" -Encoding UTF8
@@ -70,9 +70,15 @@ run_workflow(
         "reference_path": "c:/git/dcl-adpilot/.agents/skills/adpilot-item-describe/references/item-describe-guide.md",
         "model_tier": "inherit",  # или явно запрошенный тир: flash / flash_lite / pro
         "concurrency": 4,
+        # Опциональный запуск через codex-plugin-agy (OpenAI Codex):
+        # "backend": "codex",      # по умолчанию "antigravity"
+        # "codex_model": "gpt-6-luna",
+        # "codex_effort": "low",
+        # "codex_ws_url": "ws://127.0.0.1:...",  # опциональный общий codex app-server
     },
 )
 ```
+Фактический `model_id` (и опционально `model_tier` / `reasoning_effort`) определяется скриптом детерминированно из телеметрии воркера.
 
 ### Шаг 3. Очистка и отчёт
 Удали `$env:TEMP\adpilot_describe_plan.json` и выведи сводку из `run_workflow` (`total_items`, `succeeded`, `failed`, время выполнения).

@@ -39,7 +39,7 @@ metadata:
 
 1. Определи эффективные параметры: `(lang, region, channel_context, listing_key, deal_terms)` из запроса пользователя; недостающие возьми из `<catalog_root>/attributes.listing.yaml::config.default_listing` (при отсутствии `listing_key` вычисли слаг `<lang>_<channel_slug>`).
 2. Прочитай памятку [references/channel-listing-guide.md](references/channel-listing-guide.md), `<part_id>.yaml` и `<category_dir>/category_fingerprint.md`.
-3. Сформируй `{title, description}` строго по подтверждённым фактам карточки и правилам канала из памятки.
+3. Сформируй `{title, description}` строго по подтверждённым фактам карточки и правилам канала из памятки. В `x-content-meta` укажи `{lang, region, channel_context, updated_at}`; **НЕ записывай** тир-алиасы (`"inherit"`, `"flash"`, `"flash_lite"`, `"pro"`) в `model_id` — просто опусти `model_id` (или передай конкретный ID через `--model-id` при запуске вне Antigravity/Codex), а `adpilot-inventory-cli item patch-section` подставит фактический `model_id` из телеметрии сессии.
 4. Запиши запись в `channel_listings.<listing_key>` безопасно через `adpilot-inventory-cli item patch-section` (включая `x-content-meta` и заглушки `platform_category_id: null`, `ad_id: null`, `listing_status: "draft"`, `published_at: null`):
    ```powershell
    $payload | Set-Content "$env:TEMP\listing_entry.json" -Encoding UTF8
@@ -69,6 +69,11 @@ run_workflow(
         "reference_path": "c:/git/dcl-adpilot/.agents/skills/adpilot-listing-write/references/channel-listing-guide.md",
         "model_tier": "inherit",  # или явно запрошенный тир: flash / flash_lite / pro
         "concurrency": 4,
+        # Опциональный запуск через codex-plugin-agy (OpenAI Codex):
+        # "backend": "codex",      # по умолчанию "antigravity"
+        # "codex_model": "gpt-6-luna",
+        # "codex_effort": "low",
+        # "codex_ws_url": "ws://127.0.0.1:...",  # опциональный общий codex app-server
         # Опциональные overrides (перекрывают config.default_listing):
         # "lang": "bg",
         # "region": "Bulgaria",
@@ -78,6 +83,7 @@ run_workflow(
     },
 )
 ```
+Фактический `model_id` (и опционально `model_tier` / `reasoning_effort`) определяется скриптом детерминированно из телеметрии воркера.
 
 ### Шаг 3. Очистка и отчёт
 Удали `$env:TEMP\adpilot_write_plan.json` и выведи сводку из `run_workflow`.
