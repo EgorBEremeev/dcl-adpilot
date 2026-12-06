@@ -184,6 +184,13 @@ def _read_codex_rollout_model(rollout_path: Path | str | None) -> tuple[str | No
     return latest_model, latest_effort
 
 
+def _is_codex_status_ok(status: Any) -> bool:
+    """Accepts both numeric exit status 0 (codex-companion) and legacy string 'completed'."""
+    if isinstance(status, bool):
+        return False
+    return status == 0 or status == "completed"
+
+
 def _extract_json_object(raw_text: str) -> dict[str, Any]:
     text = (raw_text or "").strip()
     if not text:
@@ -331,7 +338,7 @@ async def _run_codex_write_task(
             raise RuntimeError(f"codex-companion failed (exit={proc.returncode}): {stderr_s or stdout_s[:400]}")
 
         envelope = json.loads(stdout_s)
-        if envelope.get("status") != "completed":
+        if not _is_codex_status_ok(envelope.get("status")):
             raise RuntimeError(f"Codex task returned non-completed status: {envelope.get('status')!r}")
 
         parsed_result = _extract_json_object(envelope.get("rawOutput") or "")
