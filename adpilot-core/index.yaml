@@ -6,6 +6,8 @@ aliases:
   entities:
     Market_Context_Fingerprint: ad-pilot/entities/market_context_fingerprint/1.0
     Attribute_Schema: ad-pilot/entities/attribute_schema/1.0
+    Item_Record: ad-pilot/entities/item_record/1.0
+    Channel_Listing: ad-pilot/entities/channel_listing/1.0
 
   # Domain-Specific Operations (AD-Pilot)
   operations:
@@ -13,6 +15,9 @@ aliases:
     DEFINE: ad-pilot/operations/define/5.0
     ENRICH: ad-pilot/operations/enrich/1.4
     EXTRACT: ad-pilot/operations/extract/1.3
+    DESCRIBE: ad-pilot/operations/describe/1.0
+    WRITE: ad-pilot/operations/write/1.0
+    AUDIT_ITEM: ad-pilot/operations/audit_item/1.0
 
   # Domain Modifiers (Lenses)
   modifiers:
