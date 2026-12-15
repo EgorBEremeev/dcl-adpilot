@@ -1,9 +1,8 @@
-"""Shared runtime helpers for AdPilot batch run_workflow scripts."""
+"""Shared thin runtime helpers for AdPilot batch run_workflow scripts."""
 
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import importlib.util
 import json
 import os
@@ -11,7 +10,7 @@ import re
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, AsyncIterator, Callable
+from typing import Any, Callable
 
 try:
     import yaml  # type: ignore[import-not-found]
@@ -20,7 +19,6 @@ except ImportError:
 
 TIER_ALIASES = frozenset({"inherit", "flash", "flash_lite", "pro"})
 FORBIDDEN_MODEL_ALIASES = frozenset({"", "auto", "unknown"}) | TIER_ALIASES
-CODEX_MODEL_ALIASES = {"spark": "gpt-5.3-codex-spark"}
 
 DEFAULT_OBSERVABILITY_DIR = "c:/git/dcl-adpilot/observability"
 
@@ -34,16 +32,6 @@ def is_concrete_model_id(value: str | None) -> bool:
         return False
     stripped = value.strip()
     return bool(stripped) and stripped.lower() not in FORBIDDEN_MODEL_ALIASES
-
-
-def normalize_codex_model_alias(value: str | None) -> str | None:
-    """Resolve short Codex model aliases (e.g. 'spark') to canonical model IDs."""
-    if not isinstance(value, str):
-        return None
-    stripped = value.strip()
-    if not stripped:
-        return None
-    return CODEX_MODEL_ALIASES.get(stripped.lower(), stripped)
 
 
 def strip_outer_fences(text: str) -> str:
@@ -176,24 +164,21 @@ def serialize_yaml(data: dict[str, Any]) -> str:
 
 
 def resolve_default_codex_companion(explicit_path: str | None = None) -> str:
-    """Locate codex-companion.mjs from explicit path or known plugin/repo paths."""
-    if explicit_path:
-        return str(Path(explicit_path).resolve())
-    candidates = [
-        Path.home() / ".gemini" / "config" / "plugins" / "codex-plugin-agy" / "scripts" / "codex-companion.mjs",
-        Path("c:/git/codex-plugin-agy/scripts/codex-companion.mjs"),
-    ]
-    for candidate in candidates:
-        if candidate.is_file():
-            return str(candidate)
-    return str(candidates[0])
+    """Locate codex-companion.mjs via explicit path, CODEX_COMPANION_PATH env, or installed plugin."""
+    if explicit_path and str(explicit_path).strip():
+        return str(Path(str(explicit_path).strip()).resolve())
+    env_path = (os.environ.get("CODEX_COMPANION_PATH") or "").strip()
+    if env_path:
+        return str(Path(env_path).resolve())
+    return str(
+        Path.home() / ".gemini" / "config" / "plugins" / "codex-plugin-agy" / "scripts" / "codex-companion.mjs"
+    )
 
 
 def parse_backend_config(
     args: dict[str, Any],
     *,
     default_model_tier: str = "inherit",
-    default_codex_effort: str = "low",
     default_concurrency: int = 4,
 ) -> dict[str, Any]:
     """Parse and validate common backend, model, concurrency, and observability args."""
@@ -204,8 +189,8 @@ def parse_backend_config(
     model_tier = str(args.get("model_tier") or default_model_tier)
     codex_model = str(args.get("codex_model")).strip() if args.get("codex_model") else None
     codex_effort = (
-        str(args.get("codex_effort") or default_codex_effort).strip().lower()
-        if backend == "codex"
+        str(args.get("codex_effort")).strip().lower()
+        if (backend == "codex" and args.get("codex_effort"))
         else None
     )
     codex_ws_url = str(args.get("codex_ws_url")).strip() if args.get("codex_ws_url") else None
@@ -234,49 +219,6 @@ def is_codex_status_ok(status: Any) -> bool:
     if isinstance(status, bool):
         return False
     return status == 0 or status == "completed"
-
-
-def read_codex_rollout_model(rollout_path: Path | str | None) -> tuple[str | None, str | None]:
-    """Read resolved concrete (model_id, reasoning_effort) from a Codex rollout JSONL file."""
-    if not rollout_path:
-        return None, None
-    path = Path(rollout_path)
-    if not path.is_file():
-        return None, None
-
-    latest_model: str | None = None
-    latest_effort: str | None = None
-    for raw_line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        try:
-            rec = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(rec, dict):
-            continue
-        rec_type = rec.get("type")
-        payload = rec.get("payload")
-        if not isinstance(payload, dict):
-            continue
-        if rec_type == "event_msg" and payload.get("type") == "thread_settings_applied":
-            ts = payload.get("thread_settings")
-            if isinstance(ts, dict):
-                cand_model = normalize_codex_model_alias(ts.get("model"))
-                if is_concrete_model_id(cand_model):
-                    latest_model = cand_model
-                cand_effort = ts.get("reasoning_effort") or ts.get("effort") or payload.get("effort")
-                if isinstance(cand_effort, str) and cand_effort.strip():
-                    latest_effort = cand_effort.strip().lower()
-        elif rec_type == "turn_context":
-            cand_model = normalize_codex_model_alias(payload.get("model"))
-            if is_concrete_model_id(cand_model) and latest_model is None:
-                latest_model = cand_model
-            cand_effort = payload.get("effort") or payload.get("reasoning_effort")
-            if isinstance(cand_effort, str) and cand_effort.strip() and latest_effort is None:
-                latest_effort = cand_effort.strip().lower()
-    return latest_model, latest_effort
 
 
 def read_antigravity_transcript_model(transcript_path: Path | str) -> str | None:
@@ -445,95 +387,6 @@ def resolve_antigravity_worker_meta(
     return (model if is_concrete_model_id(model) else None), usage
 
 
-@contextlib.asynccontextmanager
-async def codex_server_session(
-    *,
-    cwd: str,
-    companion_path: str,
-    codex_ws_url: str | None = None,
-    enabled: bool = True,
-    startup_timeout_sec: float = 30.0,
-) -> AsyncIterator[str | None]:
-    """Start one shared WebSocket codex app-server for the batch and tear it down cleanly on exit."""
-    if not enabled:
-        yield None
-        return
-    if codex_ws_url:
-        yield codex_ws_url
-        return
-
-    proc = await asyncio.create_subprocess_exec(
-        "node",
-        companion_path,
-        "server-serve",
-        "--cwd",
-        cwd,
-        "--json",
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-
-    async def _read_ws_url() -> str:
-        assert proc.stdout is not None
-        while True:
-            raw_line = await proc.stdout.readline()
-            if not raw_line:
-                err_b = await proc.stderr.read() if proc.stderr is not None else b""
-                await proc.wait()
-                err_s = err_b.decode("utf-8", errors="replace").strip()
-                raise RuntimeError(
-                    f"codex-companion server-serve exited early (exit={proc.returncode}): {err_s or 'no wsUrl emitted'}"
-                )
-            line = raw_line.decode("utf-8", errors="replace").strip()
-            if not line:
-                continue
-            try:
-                payload = extract_json_object(line)
-            except (ValueError, json.JSONDecodeError):
-                continue
-            ws_val = payload.get("wsUrl")
-            if isinstance(ws_val, str) and ws_val.strip():
-                return ws_val.strip()
-
-    try:
-        try:
-            ws_url = await asyncio.wait_for(_read_ws_url(), timeout=startup_timeout_sec)
-        except asyncio.TimeoutError as exc:
-            raise RuntimeError(
-                f"codex-companion server-serve did not emit wsUrl within {startup_timeout_sec:.0f}s."
-            ) from exc
-        yield ws_url
-    finally:
-        try:
-            stop_proc = await asyncio.create_subprocess_exec(
-                "node",
-                companion_path,
-                "server-stop",
-                "--cwd",
-                cwd,
-                "--json",
-                stdin=asyncio.subprocess.DEVNULL,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            try:
-                await asyncio.wait_for(stop_proc.communicate(), timeout=15.0)
-            except asyncio.TimeoutError:
-                stop_proc.kill()
-                await stop_proc.communicate()
-        except Exception:
-            pass
-
-        if proc.returncode is None:
-            proc.terminate()
-            try:
-                await asyncio.wait_for(proc.wait(), timeout=5.0)
-            except asyncio.TimeoutError:
-                proc.kill()
-                await proc.wait()
-
-
 async def run_codex_task_async(
     *,
     prompt: str,
@@ -542,12 +395,14 @@ async def run_codex_task_async(
     codex_model: str | None = None,
     codex_effort: str | None = None,
     codex_ws_url: str | None = None,
+    output_schema: dict[str, Any] | None = None,
     timeout_sec: float = 600.0,
     require_concrete_model: bool = False,
     observability_dir: str | None = None,
 ) -> tuple[str, str | None, str | None, dict[str, Any] | None]:
     """Run one fresh read-only Codex task via codex-companion.mjs and return (raw_output, model, effort, token_usage)."""
     prompt_file: Path | None = None
+    schema_file: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
             mode="w",
@@ -569,6 +424,16 @@ async def run_codex_task_async(
             "--prompt-file",
             str(prompt_file),
         ]
+        if output_schema is not None:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                suffix=".json",
+                encoding="utf-8",
+                delete=False,
+            ) as schema_handle:
+                schema_file = Path(schema_handle.name)
+                json.dump(output_schema, schema_handle, ensure_ascii=False)
+            cmd.extend(["--output-schema", str(schema_file)])
         if codex_ws_url:
             cmd.extend(["--ws-url", codex_ws_url])
         if codex_model:
@@ -601,18 +466,33 @@ async def run_codex_task_async(
             raise RuntimeError(f"Codex task returned non-completed status: {status!r}")
 
         raw_output = str(envelope.get("rawOutput") or "")
-        rollout_model, rollout_effort = read_codex_rollout_model(envelope.get("threadPath"))
-        resolved_model = rollout_model or normalize_codex_model_alias(codex_model)
+        raw_model = envelope.get("model")
+        resolved_model: str | None = None
+        if isinstance(raw_model, str) and raw_model.strip():
+            resolved_model = raw_model.strip()
+        elif isinstance(codex_model, str) and is_concrete_model_id(codex_model):
+            resolved_model = codex_model.strip()
+
         if require_concrete_model and not is_concrete_model_id(resolved_model):
             raise RuntimeError(
-                "Unable to resolve concrete model_id from Codex threadPath or codex_model argument."
+                "Unable to resolve concrete model_id from codex-companion JSON response or codex_model argument."
             )
-        resolved_effort = rollout_effort or (codex_effort.strip().lower() if codex_effort else None)
+
+        raw_effort = envelope.get("effort")
+        if isinstance(raw_effort, str) and raw_effort.strip():
+            resolved_effort: str | None = raw_effort.strip().lower()
+        elif isinstance(codex_effort, str) and codex_effort.strip():
+            resolved_effort = codex_effort.strip().lower()
+        else:
+            resolved_effort = None
+
         token_usage = normalize_token_usage(envelope.get("tokenUsage"), observability_dir=observability_dir)
         return raw_output, resolved_model, resolved_effort, token_usage
     finally:
         if prompt_file is not None and prompt_file.exists():
             prompt_file.unlink(missing_ok=True)
+        if schema_file is not None and schema_file.exists():
+            schema_file.unlink(missing_ok=True)
 
 
 def record_batch_observability(
@@ -650,6 +530,22 @@ def record_batch_observability(
             if resolved_models is not None
             else sorted({r["model_id"] for r in items if r.get("model_id")})
         )
+        resolved_efforts = sorted(
+            {
+                str(r["reasoning_effort"]).strip().lower()
+                for r in items
+                if r.get("reasoning_effort")
+            }
+        )
+        run_effort = (
+            (
+                resolved_efforts[0]
+                if len(resolved_efforts) == 1
+                else (",".join(resolved_efforts) or codex_effort)
+            )
+            if backend == "codex"
+            else None
+        )
         duration_ms = int(round(total_elapsed * 1000))
         worker_cpu_ms = int(round(sum(float(r.get("elapsed_sec") or 0) for r in items) * 1000))
         executor_name = "codex" if backend == "codex" else "agy_workflow"
@@ -671,7 +567,7 @@ def record_batch_observability(
             "executor": executor_name,
             "model": models[0] if len(models) == 1 else (",".join(models) or label_model),
             "model_tier": model_tier if backend == "antigravity" else None,
-            "effort": codex_effort if backend == "codex" else None,
+            "effort": run_effort,
             "concurrency": concurrency,
             "captured_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "duration_ms": duration_ms,

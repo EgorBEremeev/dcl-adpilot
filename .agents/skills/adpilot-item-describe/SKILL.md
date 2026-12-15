@@ -70,15 +70,15 @@ run_workflow(
         "reference_path": "c:/git/dcl-adpilot/.agents/skills/adpilot-item-describe/references/item-describe-guide.md",
         "model_tier": "inherit",  # или явно запрошенный тир: flash / flash_lite / pro
         "concurrency": 4,
-        # Опциональный запуск через codex-plugin-agy (OpenAI Codex):
+        # Опциональная композиция с навыком /codex (OpenAI Codex):
         # "backend": "codex",      # по умолчанию "antigravity"
-        # "codex_model": "gpt-6-luna",
-        # "codex_effort": "low",
-        # "codex_ws_url": "ws://127.0.0.1:...",  # опциональный общий codex app-server
+        # "codex_model": "<model_id>",   # опционально; иначе модель по умолчанию из /codex
+        # "codex_effort": "<effort>",    # опционально; иначе defaultEffort из /codex (policy.json)
+        # "codex_ws_url": "<wsUrl>",     # общий WS-сервер, запущенный средствами /codex
     },
 )
 ```
-Фактический `model_id` (и опционально `model_tier` / `reasoning_effort`) определяется скриптом детерминированно из телеметрии воркера. По завершении батча статистика (длительность, модели, токены по карточкам) автоматически записывается в `c:/git/dcl-adpilot/observability/` (отключается аргументом `"record_observability": False`).
+Фактический `model_id` (и опционально `model_tier` / `reasoning_effort`) определяется скриптом детерминированно из телеметрии воркера (для Codex — из JSON-ответа `codex-companion.mjs`). При `backend="codex"` и `concurrency > 1` агент предварительно поднимает общий `server-serve` daemon (`IsDaemon: true`) средствами `/codex` (`codex-plugin-agy/skills/codex/SKILL.md`, раздел 4), передаёт его `wsUrl` в `codex_ws_url`, а по завершении `run_workflow` останавливает сервер через `server-stop` + `manage_task(Action="kill")`. По завершении батча статистика (длительность, модели, токены по карточкам) автоматически записывается в `c:/git/dcl-adpilot/observability/` (отключается аргументом `"record_observability": False`).
 
 ### Шаг 3. Очистка и отчёт
 Удали `$env:TEMP\adpilot_describe_plan.json` и выведи сводку из `run_workflow` (`total_items`, `succeeded`, `failed`, время выполнения, путь в `observability`).

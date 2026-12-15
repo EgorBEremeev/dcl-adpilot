@@ -170,8 +170,8 @@ def _load_workflow_runtime():
     candidates: list[Path] = []
     if "__file__" in globals():
         for parent in Path(__file__).resolve().parents:
-            candidates.append(parent / ".agents" / "lib" / "workflow_runtime.py")
-    candidates.append(Path("c:/git/dcl-adpilot/.agents/lib/workflow_runtime.py"))
+            candidates.append(parent / ".agents" / "shared" / "workflow_runtime.py")
+    candidates.append(Path("c:/git/dcl-adpilot/.agents/shared/workflow_runtime.py"))
     for cand in candidates:
         if cand.is_file():
             spec = importlib.util.spec_from_file_location("dcl_adpilot_workflow_runtime", str(cand))
@@ -179,7 +179,7 @@ def _load_workflow_runtime():
                 mod = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(mod)
                 return mod
-    raise RuntimeError("Missing shared workflow runtime: .agents/lib/workflow_runtime.py")
+    raise RuntimeError("Missing shared workflow runtime: .agents/shared/workflow_runtime.py")
 
 
 _rt = _load_workflow_runtime()
@@ -588,7 +588,6 @@ reference_text = reference_path.read_text(encoding="utf-8").strip()
 cfg = _rt.parse_backend_config(
     args,
     default_model_tier="pro",
-    default_codex_effort="low",
     default_concurrency=4,
 )
 backend = cfg["backend"]
@@ -674,6 +673,7 @@ async def _run_node(node: dict[str, Any], active_ws_url: str | None = None) -> d
                 codex_model=codex_model,
                 codex_effort=codex_effort,
                 codex_ws_url=active_ws_url,
+                output_schema=RESULT_SCHEMA,
                 timeout_sec=codex_timeout_sec,
                 observability_dir=observability_dir,
             )
@@ -749,38 +749,30 @@ async def _run_node(node: dict[str, Any], active_ws_url: str | None = None) -> d
 
 
 async def _run_all_levels() -> list[list[dict[str, Any]]]:
-    has_nodes = any((lg.get("nodes") or []) for lg in levels)
-    async with _rt.codex_server_session(
-        cwd=catalog_root,
-        companion_path=codex_companion,
-        codex_ws_url=codex_ws_url,
-        enabled=(backend == "codex" and has_nodes),
-    ) as active_ws_url:
+    async def _run_level(level_group: dict[str, Any]) -> list[dict[str, Any]]:
+        lvl = level_group.get("level")
+        nodes = level_group.get("nodes") or []
+        phase(f"Level L{lvl} ({len(nodes)} nodes, backend={backend})")
+        if backend == "codex":
+            sem = asyncio.Semaphore(concurrency)
 
-        async def _run_level(level_group: dict[str, Any]) -> list[dict[str, Any]]:
-            lvl = level_group.get("level")
-            nodes = level_group.get("nodes") or []
-            phase(f"Level L{lvl} ({len(nodes)} nodes, backend={backend})")
-            if backend == "codex":
-                sem = asyncio.Semaphore(concurrency)
+            async def _run_limited(n: dict[str, Any]) -> dict[str, Any] | None:
+                async with sem:
+                    return await _run_node(n, codex_ws_url)
 
-                async def _run_limited(n: dict[str, Any]) -> dict[str, Any] | None:
-                    async with sem:
-                        return await _run_node(n, active_ws_url)
+            chunk_results = list(await asyncio.gather(*(_run_limited(node) for node in nodes)))
+            return [item for item in chunk_results if item is not None]
 
-                chunk_results = list(await asyncio.gather(*(_run_limited(node) for node in nodes)))
-                return [item for item in chunk_results if item is not None]
+        level_outputs: list[dict[str, Any]] = []
+        for idx in range(0, len(nodes), concurrency):
+            chunk = nodes[idx : idx + concurrency]
+            chunk_results = await parallel(chunk, _run_node)
+            for item in chunk_results:
+                if item is not None:
+                    level_outputs.append(item)
+        return level_outputs
 
-            level_outputs: list[dict[str, Any]] = []
-            for idx in range(0, len(nodes), concurrency):
-                chunk = nodes[idx : idx + concurrency]
-                chunk_results = await parallel(chunk, _run_node)
-                for item in chunk_results:
-                    if item is not None:
-                        level_outputs.append(item)
-            return level_outputs
-
-        return await pipeline(levels, _run_level)
+    return await pipeline(levels, _run_level)
 
 
 all_level_results = await _run_all_levels()

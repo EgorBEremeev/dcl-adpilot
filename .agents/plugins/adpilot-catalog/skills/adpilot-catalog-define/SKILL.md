@@ -66,18 +66,18 @@ run_workflow(
         "reference_path": "c:/git/dcl-adpilot/.agents/plugins/adpilot-catalog/skills/adpilot-catalog-define/references/attribute-schema-define.md",
         "model_tier": "pro",
         "concurrency": 4,
-        # Опциональный запуск через codex-plugin-agy (OpenAI Codex):
+        # Опциональная композиция с навыком /codex (OpenAI Codex):
         # "backend": "codex",      # по умолчанию "antigravity"
-        # "codex_model": "gpt-6.3-astra",
-        # "codex_effort": "low",
-        # "codex_ws_url": "ws://127.0.0.1:...",  # опциональный общий codex app-server
+        # "codex_model": "<model_id>",   # опционально; иначе модель по умолчанию из /codex
+        # "codex_effort": "<effort>",    # опционально; иначе defaultEffort из /codex (policy.json)
+        # "codex_ws_url": "<wsUrl>",     # общий WS-сервер, запущенный средствами /codex
     },
 )
 ```
 
 Что делает скрипт автоматически:
 1. Валидирует `schema_version == "catalog-batch-plan.v1"`, `artifact == "attributes"` и непустые `category_fingerprint.md` (fail-fast).
-2. Последовательно по уровням `L0 -> L1 -> ... -> Ln` для каждого узла вызывает `adpilot-catalog-cli schemas resolve --category <ID> --parents-only --format json`, передаёт эффективную схему предков воркеру `define_v5.0` (через Antigravity или `codex-companion.mjs` при `backend="codex"`), записывает компактную дельту `<node>/attributes.yaml` (`attribute-overlay.v1` с `unit_enum`, без ручного `{value, unit}`), и **сразу** проверяет композицию через `adpilot-catalog-cli schemas resolve --category <ID>` (при ошибке — 1 адресный retry).
+2. Последовательно по уровням `L0 -> L1 -> ... -> Ln` для каждого узла вызывает `adpilot-catalog-cli schemas resolve --category <ID> --parents-only --format json`, передаёт эффективную схему предков воркеру `define_v5.0` (через Antigravity или `codex-companion.mjs` со схемой вывода при `backend="codex"`), записывает компактную дельту `<node>/attributes.yaml` (`attribute-overlay.v1` с `unit_enum`, без ручного `{value, unit}`), и **сразу** проверяет композицию через `adpilot-catalog-cli schemas resolve --category <ID>` (при ошибке — 1 адресный retry). При `backend="codex"` и `concurrency > 1` агент предварительно поднимает общий `server-serve` daemon (`IsDaemon: true`) средствами `/codex` (`codex-plugin-agy/skills/codex/SKILL.md`, раздел 4), передаёт `wsUrl` через `codex_ws_url`, а по окончании `run_workflow` останавливает его (`server-stop` + `manage_task(Action="kill")`).
 3. После прохождения всех уровней запускает `adpilot-catalog-cli schemas compile --branch <CATEGORY_ID>` для сборки `<leaf>/attributes.effective.yaml` (с развёрнутым `{value, unit}` и блоком `x-effective-meta`).
 4. Автоматически записывает статистику прогона (длительность, модели, токены по узлам) в `c:/git/dcl-adpilot/observability/` (отключается аргументом `"record_observability": False`).
 
