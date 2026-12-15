@@ -21,6 +21,7 @@ TIER_ALIASES = frozenset({"inherit", "flash", "flash_lite", "pro"})
 FORBIDDEN_MODEL_ALIASES = frozenset({"", "auto", "unknown"}) | TIER_ALIASES
 
 DEFAULT_OBSERVABILITY_DIR = "c:/git/dcl-adpilot/observability"
+YAML_MAX_WIDTH = 2**31 - 1
 
 _YAML_RESERVED = frozenset({"true", "false", "null", "yes", "no", "on", "off", "y", "n", "~"})
 _SAFE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*$")
@@ -159,7 +160,7 @@ def dump_yaml_pure(data: dict[str, Any]) -> str:
 def serialize_yaml(data: dict[str, Any]) -> str:
     """Serialize dict to YAML using PyYAML when installed, or pure-Python fallback otherwise."""
     if yaml is not None:
-        return yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
+        return yaml.safe_dump(data, allow_unicode=True, sort_keys=False, width=YAML_MAX_WIDTH)
     return dump_yaml_pure(data)
 
 
