@@ -1,0 +1,158 @@
+version: 1
+runs:
+- run_id: 20261215-1416-define-repair_and_spare_parts-UN-CA
+  skill: adpilot-catalog-define
+  dcl_operation: define_v5.0
+  catalog_id: repair_and_spare_parts
+  branch_id: UN-CA
+  include_ancestors: true
+  executor: codex
+  model: gpt-6.3-astra
+  model_tier: null
+  effort: low
+  concurrency: 4
+  captured_at: "2026-12-15T14:16:25Z"
+  duration_ms: 456000
+  outcome: ok
+  items_total: 13
+  items_succeeded: 13
+  items_failed: 0
+  tokens:
+    input: 405821
+    cached_input: 20096
+    output: 47036
+    reasoning: 0
+    total: 452857
+  catalog_commit: ee1d711
+  tags:
+  - repair_and_spare_parts
+  - UN-CA
+  - codex
+  - gpt-6.3-astra
+  - include_ancestors
+  file: adpilot-catalog-define/Run_20261215_1416_repair_and_spare_parts_UN-CA_codex-gpt-6.3-astra-low.json
+  notes: Первичный прогон L0 -> UN -> UN-CA -> L3/L4 с компиляцией 9 листьев (0 ошибок, 0 ретраев).
+- run_id: 20261215-1408-fingerprint-repair_and_spare_parts-UN-CA
+  skill: adpilot-catalog-fingerprint
+  dcl_operation: reconstruct_v2.3
+  catalog_id: repair_and_spare_parts
+  branch_id: UN-CA
+  include_ancestors: true
+  executor: codex
+  model: gpt-6.3-astra
+  model_tier: null
+  effort: low
+  concurrency: 4
+  captured_at: "2026-12-15T14:08:15Z"
+  duration_ms: 674000
+  outcome: ok
+  items_total: 13
+  items_succeeded: 13
+  items_failed: 0
+  tokens:
+    input: 767026
+    cached_input: 433626
+    output: 48594
+    reasoning: 82
+    total: 815620
+  catalog_commit: ee1d711
+  tags:
+  - repair_and_spare_parts
+  - UN-CA
+  - codex
+  - gpt-6.3-astra
+  - include_ancestors
+  file: adpilot-catalog-fingerprint/Run_20261215_1408_repair_and_spare_parts_UN-CA_codex-gpt-6.3-astra-low.json
+  notes: Первичный прогон L0 -> UN -> UN-CA -> L3/L4 через codex app-server (gpt-6.3-astra, effort=low).
+- run_id: 20261206-1649-write-family_household-HM-FU-ST
+  skill: adpilot-listing-write
+  dcl_operation: write_v1.0
+  catalog_id: family_household
+  branch_id: HM-FU-ST
+  include_ancestors: false
+  executor: codex
+  model: gpt-6-luna
+  model_tier: null
+  effort: low
+  concurrency: 4
+  captured_at: "2026-12-06T16:49:26Z"
+  duration_ms: 12690
+  outcome: ok
+  items_total: 4
+  items_succeeded: 4
+  items_failed: 0
+  tokens: null
+  catalog_commit: null
+  tags:
+  - sp017
+  - vrf2
+  - family_household
+  - HM-FU-ST
+  - codex
+  - gpt-6-luna
+  - backfill
+  file: adpilot-listing-write/Run_20261206_1649_family_household_HM-FU-ST_codex-gpt-6-luna-low.json
+  notes: Восстановлено из SP-017/VRF2 VerificationRecord-2 и task-26.log. Токены на момент SP-017/VRF2 не логировались.
+- run_id: 20261206-1649-describe-family_household-HM-FU-ST
+  skill: adpilot-item-describe
+  dcl_operation: describe_v1.0
+  catalog_id: family_household
+  branch_id: HM-FU-ST
+  include_ancestors: false
+  executor: codex
+  model: gpt-6-luna
+  model_tier: null
+  effort: low
+  concurrency: 4
+  captured_at: "2026-12-06T16:49:05Z"
+  duration_ms: 16120
+  outcome: ok
+  items_total: 4
+  items_succeeded: 4
+  items_failed: 0
+  tokens: null
+  catalog_commit: null
+  tags:
+  - sp017
+  - vrf2
+  - family_household
+  - HM-FU-ST
+  - codex
+  - gpt-6-luna
+  - backfill
+  file: adpilot-item-describe/Run_20261206_1649_family_household_HM-FU-ST_codex-gpt-6-luna-low.json
+  notes: Восстановлено из SP-017/VRF2 VerificationRecord-2 и task-20.log. Токены на момент SP-017/VRF2 не логировались.
+- run_id: 20261204-1901-define-family_household-HM-FU-ST
+  skill: adpilot-catalog-define
+  dcl_operation: define_v5.0
+  catalog_id: family_household
+  branch_id: HM-FU-ST
+  include_ancestors: true
+  executor: agy_workflow
+  model: gemini-4-hydrogen-tiered-xhigh
+  model_tier: pro
+  effort: null
+  concurrency: 4
+  captured_at: "2026-12-04T19:01:58Z"
+  duration_ms: 1141000
+  outcome: ok
+  items_total: 18
+  items_succeeded: 18
+  items_failed: 0
+  tokens:
+    input: 698121
+    cached_input: 0
+    output: 515697
+    reasoning: null
+    total: 1213818
+  catalog_commit: null
+  tags:
+  - sp016
+  - vrf1
+  - family_household
+  - HM-FU-ST
+  - agy_workflow
+  - pro
+  - backfill
+  file: adpilot-catalog-define/Run_20261204_1901_family_household_HM-FU-ST_agy_workflow-gemini-4-hydrogen-tiered-xhigh.json
+  notes: Восстановлено из SP-016/VRF1 VerificationRecord-1 (честный пилот композиционной генерации L1..L5, L0 сохранён без изменений).

@@ -1,0 +1,297 @@
+{
+  "schema_version": "skill-run.v1",
+  "run_id": "20261215-1416-define-repair_and_spare_parts-UN-CA",
+  "skill": "adpilot-catalog-define",
+  "dcl_operation": "define_v5.0",
+  "catalog_id": "repair_and_spare_parts",
+  "branch_id": "UN-CA",
+  "include_ancestors": true,
+  "executor": "codex",
+  "model": "gpt-6.3-astra",
+  "model_tier": null,
+  "effort": "low",
+  "concurrency": 4,
+  "captured_at": "2026-12-15T14:16:25Z",
+  "duration_ms": 456000,
+  "worker_wall_ms": null,
+  "worker_cpu_ms": null,
+  "speedup": null,
+  "outcome": "ok",
+  "items_total": 13,
+  "items_succeeded": 13,
+  "items_failed": 0,
+  "tokens": {
+    "input": 405821,
+    "cached_input": 20096,
+    "output": 47036,
+    "reasoning": 0,
+    "total": 452857
+  },
+  "catalog_commit": "ee1d711",
+  "tags": [
+    "repair_and_spare_parts",
+    "UN-CA",
+    "codex",
+    "gpt-6.3-astra",
+    "include_ancestors"
+  ],
+  "notes": "Первичный прогон L0 -> UN -> UN-CA -> L3/L4 с компиляцией 9 листьев (0 ошибок, 0 ретраев).",
+  "extra": {
+    "compiled_leaves": 9,
+    "effective_attrs_stats": {
+      "n": 9,
+      "mean": 60,
+      "median": 58,
+      "stdev": 13.11
+    }
+  },
+  "items": [
+    {
+      "category_id": "__ROOT__",
+      "level": 0,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/attributes.yaml",
+      "inherit": true,
+      "add_count": 4,
+      "exclude_count": 0,
+      "refine_count": 0,
+      "effective_leaf_attributes": 6,
+      "chars": 2129,
+      "token_usage": {
+        "input": 27291,
+        "cached_input": 0,
+        "output": 873,
+        "reasoning": 0,
+        "total": 28164
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN",
+      "level": 1,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/attributes.yaml",
+      "inherit": true,
+      "add_count": 5,
+      "exclude_count": 0,
+      "refine_count": 0,
+      "effective_leaf_attributes": 17,
+      "chars": 3909,
+      "token_usage": {
+        "input": 27959,
+        "cached_input": 0,
+        "output": 1630,
+        "reasoning": 0,
+        "total": 29589
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA",
+      "level": 2,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/attributes.yaml",
+      "inherit": true,
+      "add_count": 6,
+      "exclude_count": 0,
+      "refine_count": 2,
+      "effective_leaf_attributes": 29,
+      "chars": 5643,
+      "token_usage": {
+        "input": 29719,
+        "cached_input": 0,
+        "output": 2170,
+        "reasoning": 0,
+        "total": 31889
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-FC",
+      "level": 3,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/flat_cables/attributes.yaml",
+      "inherit": true,
+      "add_count": 4,
+      "exclude_count": 1,
+      "refine_count": 3,
+      "effective_leaf_attributes": 37,
+      "chars": 4337,
+      "token_usage": {
+        "input": 31771,
+        "cached_input": 0,
+        "output": 1611,
+        "reasoning": 0,
+        "total": 33382
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-HC",
+      "level": 3,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/heat_resistant_cables/attributes.yaml",
+      "inherit": true,
+      "add_count": 2,
+      "exclude_count": 0,
+      "refine_count": 3,
+      "effective_leaf_attributes": 37,
+      "chars": 4286,
+      "token_usage": {
+        "input": 32048,
+        "cached_input": 0,
+        "output": 1599,
+        "reasoning": 0,
+        "total": 33647
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-IPW",
+      "level": 3,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/industrial_power_cables/attributes.yaml",
+      "inherit": true,
+      "add_count": 5,
+      "exclude_count": 0,
+      "refine_count": 4,
+      "effective_leaf_attributes": 55,
+      "chars": 10787,
+      "token_usage": {
+        "input": 31741,
+        "cached_input": 0,
+        "output": 4064,
+        "reasoning": 0,
+        "total": 35805
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-IW",
+      "level": 3,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/installation_wires/attributes.yaml",
+      "inherit": true,
+      "add_count": 7,
+      "exclude_count": 0,
+      "refine_count": 4,
+      "effective_leaf_attributes": 47,
+      "chars": 8112,
+      "token_usage": {
+        "input": 31486,
+        "cached_input": 0,
+        "output": 3167,
+        "reasoning": 0,
+        "total": 34653
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-PW",
+      "level": 3,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/power_cables/attributes.yaml",
+      "inherit": true,
+      "add_count": 8,
+      "exclude_count": 0,
+      "refine_count": 4,
+      "effective_leaf_attributes": 72,
+      "chars": 17678,
+      "token_usage": {
+        "input": 31940,
+        "cached_input": 0,
+        "output": 6726,
+        "reasoning": 0,
+        "total": 38666
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-SC",
+      "level": 3,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/shielded_cables/attributes.yaml",
+      "inherit": true,
+      "add_count": 5,
+      "exclude_count": 0,
+      "refine_count": 4,
+      "effective_leaf_attributes": 70,
+      "chars": 18171,
+      "token_usage": {
+        "input": 31861,
+        "cached_input": 0,
+        "output": 6509,
+        "reasoning": 0,
+        "total": 38370
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-WC",
+      "level": 3,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/wires_with_connectors/attributes.yaml",
+      "inherit": true,
+      "add_count": 4,
+      "exclude_count": 0,
+      "refine_count": 2,
+      "effective_leaf_attributes": 72,
+      "chars": 16679,
+      "token_usage": {
+        "input": 31382,
+        "cached_input": 0,
+        "output": 5985,
+        "reasoning": 0,
+        "total": 37367
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-FC-DP",
+      "level": 4,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/flat_cables/display_cables/attributes.yaml",
+      "inherit": true,
+      "add_count": 8,
+      "exclude_count": 0,
+      "refine_count": 3,
+      "effective_leaf_attributes": 75,
+      "chars": 17409,
+      "token_usage": {
+        "input": 32744,
+        "cached_input": 20096,
+        "output": 6088,
+        "reasoning": 0,
+        "total": 38832
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-FC-FF",
+      "level": 4,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/flat_cables/ffc_fpc_ribbons/attributes.yaml",
+      "inherit": true,
+      "add_count": 4,
+      "exclude_count": 1,
+      "refine_count": 5,
+      "effective_leaf_attributes": 54,
+      "chars": 8033,
+      "token_usage": {
+        "input": 32776,
+        "cached_input": 0,
+        "output": 2994,
+        "reasoning": 0,
+        "total": 35770
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-FC-ID",
+      "level": 4,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/flat_cables/idc_ribbon_cables/attributes.yaml",
+      "inherit": true,
+      "add_count": 5,
+      "exclude_count": 0,
+      "refine_count": 5,
+      "effective_leaf_attributes": 58,
+      "chars": 10051,
+      "token_usage": {
+        "input": 33103,
+        "cached_input": 0,
+        "output": 3620,
+        "reasoning": 0,
+        "total": 36723
+      },
+      "status": "ok"
+    }
+  ]
+}

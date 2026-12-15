@@ -1,0 +1,224 @@
+{
+  "schema_version": "skill-run.v1",
+  "run_id": "20261215-1408-fingerprint-repair_and_spare_parts-UN-CA",
+  "skill": "adpilot-catalog-fingerprint",
+  "dcl_operation": "reconstruct_v2.3",
+  "catalog_id": "repair_and_spare_parts",
+  "branch_id": "UN-CA",
+  "include_ancestors": true,
+  "executor": "codex",
+  "model": "gpt-6.3-astra",
+  "model_tier": null,
+  "effort": "low",
+  "concurrency": 4,
+  "captured_at": "2026-12-15T14:08:15Z",
+  "duration_ms": 674000,
+  "worker_wall_ms": null,
+  "worker_cpu_ms": null,
+  "speedup": null,
+  "outcome": "ok",
+  "items_total": 13,
+  "items_succeeded": 13,
+  "items_failed": 0,
+  "tokens": {
+    "input": 767026,
+    "cached_input": 433626,
+    "output": 48594,
+    "reasoning": 82,
+    "total": 815620
+  },
+  "catalog_commit": "ee1d711",
+  "tags": [
+    "repair_and_spare_parts",
+    "UN-CA",
+    "codex",
+    "gpt-6.3-astra",
+    "include_ancestors"
+  ],
+  "notes": "Первичный прогон L0 -> UN -> UN-CA -> L3/L4 через codex app-server (gpt-6.3-astra, effort=low).",
+  "extra": {},
+  "items": [
+    {
+      "category_id": "__ROOT__",
+      "level": 0,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/category_fingerprint.md",
+      "chars": 14443,
+      "token_usage": {
+        "input": 21936,
+        "cached_input": 0,
+        "output": 3472,
+        "reasoning": 0,
+        "total": 25408
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN",
+      "level": 1,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/category_fingerprint.md",
+      "chars": 12819,
+      "token_usage": {
+        "input": 24714,
+        "cached_input": 0,
+        "output": 3304,
+        "reasoning": 0,
+        "total": 28018
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA",
+      "level": 2,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/category_fingerprint.md",
+      "chars": 13218,
+      "token_usage": {
+        "input": 76760,
+        "cached_input": 50716,
+        "output": 3682,
+        "reasoning": 14,
+        "total": 80442
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-FC",
+      "level": 3,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/flat_cables/category_fingerprint.md",
+      "chars": 13726,
+      "token_usage": {
+        "input": 103330,
+        "cached_input": 76600,
+        "output": 4016,
+        "reasoning": 11,
+        "total": 107346
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-HC",
+      "level": 3,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/heat_resistant_cables/category_fingerprint.md",
+      "chars": 15277,
+      "token_usage": {
+        "input": 103798,
+        "cached_input": 76798,
+        "output": 4254,
+        "reasoning": 9,
+        "total": 108052
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-IPW",
+      "level": 3,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/industrial_power_cables/category_fingerprint.md",
+      "chars": 13206,
+      "token_usage": {
+        "input": 78232,
+        "cached_input": 51328,
+        "output": 3852,
+        "reasoning": 9,
+        "total": 82084
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-IW",
+      "level": 3,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/installation_wires/category_fingerprint.md",
+      "chars": 12984,
+      "token_usage": {
+        "input": 25181,
+        "cached_input": 0,
+        "output": 3395,
+        "reasoning": 0,
+        "total": 28576
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-PW",
+      "level": 3,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/power_cables/category_fingerprint.md",
+      "chars": 13287,
+      "token_usage": {
+        "input": 103858,
+        "cached_input": 77036,
+        "output": 4113,
+        "reasoning": 12,
+        "total": 107971
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-SC",
+      "level": 3,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/shielded_cables/category_fingerprint.md",
+      "chars": 14040,
+      "token_usage": {
+        "input": 76738,
+        "cached_input": 50602,
+        "output": 4025,
+        "reasoning": 14,
+        "total": 80763
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-WC",
+      "level": 3,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/wires_with_connectors/category_fingerprint.md",
+      "chars": 11697,
+      "token_usage": {
+        "input": 25237,
+        "cached_input": 0,
+        "output": 3236,
+        "reasoning": 0,
+        "total": 28473
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-FC-DP",
+      "level": 4,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/flat_cables/display_cables/category_fingerprint.md",
+      "chars": 13394,
+      "token_usage": {
+        "input": 25156,
+        "cached_input": 0,
+        "output": 3526,
+        "reasoning": 0,
+        "total": 28682
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-FC-FF",
+      "level": 4,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/flat_cables/ffc_fpc_ribbons/category_fingerprint.md",
+      "chars": 13261,
+      "token_usage": {
+        "input": 25162,
+        "cached_input": 0,
+        "output": 3549,
+        "reasoning": 0,
+        "total": 28711
+      },
+      "status": "ok"
+    },
+    {
+      "category_id": "UN-CA-FC-ID",
+      "level": 4,
+      "target_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_repair_and_spare_parts/universal_parts/cables_and_wires/flat_cables/idc_ribbon_cables/category_fingerprint.md",
+      "chars": 14260,
+      "token_usage": {
+        "input": 76924,
+        "cached_input": 50546,
+        "output": 4170,
+        "reasoning": 13,
+        "total": 81094
+      },
+      "status": "ok"
+    }
+  ]
+}

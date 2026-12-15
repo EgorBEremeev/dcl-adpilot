@@ -1,0 +1,85 @@
+{
+  "schema_version": "skill-run.v1",
+  "run_id": "20261206-1649-write-family_household-HM-FU-ST",
+  "skill": "adpilot-listing-write",
+  "dcl_operation": "write_v1.0",
+  "catalog_id": "family_household",
+  "branch_id": "HM-FU-ST",
+  "include_ancestors": false,
+  "executor": "codex",
+  "model": "gpt-6-luna",
+  "model_tier": null,
+  "effort": "low",
+  "concurrency": 4,
+  "captured_at": "2026-12-06T16:49:26Z",
+  "duration_ms": 12690,
+  "worker_wall_ms": 12690,
+  "worker_cpu_ms": 46600,
+  "speedup": 3.67,
+  "outcome": "ok",
+  "items_total": 4,
+  "items_succeeded": 4,
+  "items_failed": 0,
+  "tokens": null,
+  "catalog_commit": null,
+  "tags": [
+    "sp017",
+    "vrf2",
+    "family_household",
+    "HM-FU-ST",
+    "codex",
+    "gpt-6-luna",
+    "backfill"
+  ],
+  "notes": "Восстановлено из SP-017/VRF2 VerificationRecord-2 и task-26.log. Токены на момент SP-017/VRF2 не логировались.",
+  "extra": {
+    "listing_key": "bg_olx_bazar_alo",
+    "lang": "bg",
+    "region": "Bulgaria",
+    "channel_context": "OLX.bg, Bazar.bg, ALO.bg",
+    "source_vrf": "SP-017/VRF2/VerificationRecord-2",
+    "conversation_id": "74df033e-1d57-4ec4-82c2-3fdebd5e5179"
+  },
+  "items": [
+    {
+      "part_id": "HM-FU-ST-CH-DIN-TEST-VRF2-CODEX-01",
+      "category_id": "HM-FU-ST-CH-DIN",
+      "item_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_family_household/02-home/furniture/seating_chairs_stools/chairs/dining_chairs/HM-FU-ST-CH-DIN-TEST-VRF2-CODEX-01.yaml",
+      "listing_key": "bg_olx_bazar_alo",
+      "model_id": "gpt-6-luna",
+      "reasoning_effort": "low",
+      "elapsed_sec": 11.16,
+      "status": "ok"
+    },
+    {
+      "part_id": "HM-FU-ST-CH-BAR-TEST-VRF2-CODEX-04",
+      "category_id": "HM-FU-ST-CH-BAR",
+      "item_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_family_household/02-home/furniture/seating_chairs_stools/chairs/bar_chairs/HM-FU-ST-CH-BAR-TEST-VRF2-CODEX-04.yaml",
+      "listing_key": "bg_olx_bazar_alo",
+      "model_id": "gpt-6-luna",
+      "reasoning_effort": "low",
+      "elapsed_sec": 12.67,
+      "status": "ok"
+    },
+    {
+      "part_id": "HM-FU-ST-STL-BAR-TEST-VRF2-CODEX-02",
+      "category_id": "HM-FU-ST-STL-BAR",
+      "item_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_family_household/02-home/furniture/seating_chairs_stools/stools/bar_stools/HM-FU-ST-STL-BAR-TEST-VRF2-CODEX-02.yaml",
+      "listing_key": "bg_olx_bazar_alo",
+      "model_id": "gpt-6-luna",
+      "reasoning_effort": "low",
+      "elapsed_sec": 12.08,
+      "status": "ok"
+    },
+    {
+      "part_id": "HM-FU-ST-STL-STP-TEST-VRF2-CODEX-03",
+      "category_id": "HM-FU-ST-STL-STP",
+      "item_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_family_household/02-home/furniture/seating_chairs_stools/stools/step_stools/HM-FU-ST-STL-STP-TEST-VRF2-CODEX-03.yaml",
+      "listing_key": "bg_olx_bazar_alo",
+      "model_id": "gpt-6-luna",
+      "reasoning_effort": "low",
+      "elapsed_sec": 10.69,
+      "status": "ok"
+    }
+  ]
+}

@@ -66,7 +66,12 @@ run_workflow(
         "plan_path": "<полный_путь_к_%TEMP%/adpilot_fingerprint_plan.json>",
         "reference_path": "c:/git/dcl-adpilot/.agents/plugins/adpilot-catalog/skills/adpilot-catalog-fingerprint/references/market-context-fingerprint.md",
         "model_tier": "inherit",
-        "concurrency": 4
+        "concurrency": 4,
+        # Опциональный запуск через codex-plugin-agy (OpenAI Codex):
+        # "backend": "codex",      # по умолчанию "antigravity"
+        # "codex_model": "gpt-6.3-astra",
+        # "codex_effort": "low",
+        # "codex_ws_url": "ws://127.0.0.1:...",  # опциональный общий codex app-server
     },
 )
 ```
@@ -74,8 +79,9 @@ run_workflow(
 Скрипт:
 1. Валидирует `schema_version == "catalog-batch-plan.v1"`.
 2. Выполняет уровни `levels[]` последовательно через `pipeline` (`L1`, затем `L2`, ...), чтобы родительский `category_fingerprint.md` гарантированно существовал на диске до старта дочернего уровня.
-3. Внутри каждого уровня запускает чанки по `concurrency` воркеров через `parallel(...)`, передавая каждому воркеру метаданные узла (`ancestors`, `siblings`, `name_ru`, `name_en`, `description_ru`) и содержимое `category_fingerprint.md` прямого родителя.
+3. Внутри каждого уровня запускает чанки по `concurrency` воркеров через `parallel(...)` (или через `codex-companion.mjs` при `backend="codex"`), передавая каждому воркеру метаданные узла (`ancestors`, `siblings`, `name_ru`, `name_en`, `description_ru`) и содержимое `category_fingerprint.md` прямого родителя.
 4. Сохраняет каждый результат в `target_file` в кодировке UTF-8 без BOM (предварительно снимая случайные внешние ```markdown-обёртки).
+5. Автоматически записывает статистику прогона (длительность, модели, токены по узлам) в `c:/git/dcl-adpilot/observability/` (отключается аргументом `"record_observability": False`).
 
 ### Шаг 3. Завершение и гигиена
 

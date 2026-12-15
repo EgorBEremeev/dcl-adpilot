@@ -1,0 +1,94 @@
+{
+  "schema_version": "skill-run.v1",
+  "run_id": "20261206-1649-describe-family_household-HM-FU-ST",
+  "skill": "adpilot-item-describe",
+  "dcl_operation": "describe_v1.0",
+  "catalog_id": "family_household",
+  "branch_id": "HM-FU-ST",
+  "include_ancestors": false,
+  "executor": "codex",
+  "model": "gpt-6-luna",
+  "model_tier": null,
+  "effort": "low",
+  "concurrency": 4,
+  "captured_at": "2026-12-06T16:49:05Z",
+  "duration_ms": 16120,
+  "worker_wall_ms": 16120,
+  "worker_cpu_ms": 57210,
+  "speedup": 3.55,
+  "outcome": "ok",
+  "items_total": 4,
+  "items_succeeded": 4,
+  "items_failed": 0,
+  "tokens": null,
+  "catalog_commit": null,
+  "tags": [
+    "sp017",
+    "vrf2",
+    "family_household",
+    "HM-FU-ST",
+    "codex",
+    "gpt-6-luna",
+    "backfill"
+  ],
+  "notes": "Восстановлено из SP-017/VRF2 VerificationRecord-2 и task-20.log. Токены на момент SP-017/VRF2 не логировались.",
+  "extra": {
+    "source_vrf": "SP-017/VRF2/VerificationRecord-2",
+    "conversation_id": "74df033e-1d57-4ec4-82c2-3fdebd5e5179",
+    "filter": "TEST-VRF2-CODEX-*"
+  },
+  "items": [
+    {
+      "part_id": "HM-FU-ST-CH-DIN-TEST-VRF2-CODEX-01",
+      "category_id": "HM-FU-ST-CH-DIN",
+      "item_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_family_household/02-home/furniture/seating_chairs_stools/chairs/dining_chairs/HM-FU-ST-CH-DIN-TEST-VRF2-CODEX-01.yaml",
+      "languages": [
+        "ru",
+        "en"
+      ],
+      "model_id": "gpt-6-luna",
+      "reasoning_effort": "low",
+      "elapsed_sec": 13.65,
+      "status": "ok"
+    },
+    {
+      "part_id": "HM-FU-ST-CH-BAR-TEST-VRF2-CODEX-04",
+      "category_id": "HM-FU-ST-CH-BAR",
+      "item_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_family_household/02-home/furniture/seating_chairs_stools/chairs/bar_chairs/HM-FU-ST-CH-BAR-TEST-VRF2-CODEX-04.yaml",
+      "languages": [
+        "ru",
+        "en"
+      ],
+      "model_id": "gpt-6-luna",
+      "reasoning_effort": "low",
+      "elapsed_sec": 16.11,
+      "status": "ok"
+    },
+    {
+      "part_id": "HM-FU-ST-STL-BAR-TEST-VRF2-CODEX-02",
+      "category_id": "HM-FU-ST-STL-BAR",
+      "item_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_family_household/02-home/furniture/seating_chairs_stools/stools/bar_stools/HM-FU-ST-STL-BAR-TEST-VRF2-CODEX-02.yaml",
+      "languages": [
+        "ru",
+        "en"
+      ],
+      "model_id": "gpt-6-luna",
+      "reasoning_effort": "low",
+      "elapsed_sec": 12.53,
+      "status": "ok"
+    },
+    {
+      "part_id": "HM-FU-ST-STL-STP-TEST-VRF2-CODEX-03",
+      "category_id": "HM-FU-ST-STL-STP",
+      "item_file": "C:/GoogleDriveCommerce/foto-inventory/catalog_family_household/02-home/furniture/seating_chairs_stools/stools/step_stools/HM-FU-ST-STL-STP-TEST-VRF2-CODEX-03.yaml",
+      "languages": [
+        "ru",
+        "en"
+      ],
+      "model_id": "gpt-6-luna",
+      "reasoning_effort": "low",
+      "elapsed_sec": 14.92,
+      "status": "ok"
+    }
+  ]
+}

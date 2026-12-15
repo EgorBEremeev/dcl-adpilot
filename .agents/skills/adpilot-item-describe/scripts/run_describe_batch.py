@@ -1,6 +1,7 @@
 """Pre-built run_workflow script for batch DESCRIBE Entity('Item_Record')."""
 
 import asyncio
+import importlib.util
 import json
 import os
 import subprocess
@@ -95,14 +96,14 @@ def _transcript_has_run_id(transcript_path: Path, run_id: str) -> bool:
     return False
 
 
-def _resolve_antigravity_worker_model(
+def _resolve_antigravity_worker_transcript(
     run_id: str,
     min_mtime: float,
     *,
     parent_conversation_id: str | None = None,
     model_tier: str = "inherit",
     app_data_dir: Path | str | None = None,
-) -> str | None:
+) -> Path | None:
     base_dir = (
         Path(app_data_dir)
         if app_data_dir
@@ -122,15 +123,51 @@ def _resolve_antigravity_worker_model(
         candidates.sort(key=lambda pair: pair[0], reverse=True)
         for _, transcript_path in candidates:
             if _transcript_has_run_id(transcript_path, run_id):
-                model = _read_antigravity_transcript_model(transcript_path)
-                if _is_concrete_model_id(model):
-                    return model
+                return transcript_path
 
     if str(model_tier or "").strip().lower() == "inherit":
         conv_id = (parent_conversation_id or os.environ.get("ANTIGRAVITY_CONVERSATION_ID") or "").strip()
         if conv_id:
             parent_transcript = brain_dir / conv_id / ".system_generated" / "logs" / "transcript.jsonl"
-            return _read_antigravity_transcript_model(parent_transcript)
+            if parent_transcript.is_file():
+                return parent_transcript
+    return None
+
+
+def _resolve_antigravity_worker_model(
+    run_id: str,
+    min_mtime: float,
+    *,
+    parent_conversation_id: str | None = None,
+    model_tier: str = "inherit",
+    app_data_dir: Path | str | None = None,
+) -> str | None:
+    transcript_path = _resolve_antigravity_worker_transcript(
+        run_id,
+        min_mtime,
+        parent_conversation_id=parent_conversation_id,
+        model_tier=model_tier,
+        app_data_dir=app_data_dir,
+    )
+    if transcript_path is not None:
+        model = _read_antigravity_transcript_model(transcript_path)
+        if _is_concrete_model_id(model):
+            return model
+    return None
+
+
+def _load_observability_recorder(observability_dir: str | None = None):
+    candidates = []
+    if observability_dir:
+        candidates.append(Path(observability_dir) / "record_run.py")
+    candidates.append(Path("c:/git/dcl-adpilot/observability/record_run.py"))
+    for cand in candidates:
+        if cand.is_file():
+            spec = importlib.util.spec_from_file_location("dcl_adpilot_obs_record_run", str(cand))
+            if spec and spec.loader:
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                return mod
     return None
 
 
@@ -281,7 +318,7 @@ async def _run_codex_describe_task(
     codex_model: str | None,
     codex_effort: str | None,
     codex_ws_url: str | None,
-) -> tuple[dict[str, Any], str, str | None]:
+) -> tuple[dict[str, Any], str, str | None, Any]:
     prompt_file: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -336,7 +373,7 @@ async def _run_codex_describe_task(
                 "Unable to resolve concrete model_id from Codex threadPath or codex_model argument."
             )
         resolved_effort = rollout_effort or (codex_effort.strip().lower() if codex_effort else None)
-        return parsed_result, resolved_model, resolved_effort
+        return parsed_result, resolved_model, resolved_effort, envelope.get("tokenUsage")
     finally:
         if prompt_file is not None and prompt_file.exists():
             prompt_file.unlink(missing_ok=True)
@@ -434,6 +471,9 @@ concurrency = max(1, int(args.get("concurrency", 4)))
 default_langs = list(plan.get("base_languages") or ["ru", "en"])
 catalog_root = str(plan.get("catalog_root") or Path.cwd())
 items = list(plan.get("items") or [])
+record_observability = bool(args.get("record_observability", True))
+observability_dir = str(args.get("observability_dir") or "c:/git/dcl-adpilot/observability").strip()
+obs_mod = _load_observability_recorder(observability_dir) if record_observability else None
 batch_started = time.monotonic()
 
 label_model = codex_model or "codex-default" if backend == "codex" else model_tier
@@ -472,16 +512,22 @@ async def _run_item_antigravity(item: dict[str, Any]) -> dict[str, Any]:
         model=model_tier,
     )
 
-    resolved_model_id = _resolve_antigravity_worker_model(
+    transcript_path = _resolve_antigravity_worker_transcript(
         run_id,
         item_wall_started,
         parent_conversation_id=globals().get("CONVERSATION_ID"),
         model_tier=model_tier,
     )
+    resolved_model_id = (
+        _read_antigravity_transcript_model(transcript_path)
+        if transcript_path is not None
+        else None
+    )
     if not _is_concrete_model_id(resolved_model_id):
         raise RuntimeError(
             f"Unable to resolve concrete Antigravity model_id for '{part_id}' (run_id={run_id}, tier={model_tier})."
         )
+    token_usage = obs_mod.read_antigravity_transcript_usage(transcript_path) if obs_mod else None
 
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     entries_by_lang = {
@@ -524,6 +570,7 @@ async def _run_item_antigravity(item: dict[str, Any]) -> dict[str, Any]:
         "model_id": resolved_model_id,
         "model_tier": model_tier,
         "elapsed_sec": elapsed,
+        "token_usage": token_usage,
         "status": "ok",
     }
 
@@ -554,7 +601,7 @@ async def _run_item_codex(item: dict[str, Any], sem: asyncio.Semaphore) -> dict[
             run_id=run_id,
             json_only_output=True,
         )
-        result, resolved_model_id, resolved_effort = await _run_codex_describe_task(
+        result, resolved_model_id, resolved_effort, raw_usage = await _run_codex_describe_task(
             prompt=prompt,
             cwd=catalog_root,
             companion_path=codex_companion,
@@ -562,6 +609,7 @@ async def _run_item_codex(item: dict[str, Any], sem: asyncio.Semaphore) -> dict[
             codex_effort=codex_effort,
             codex_ws_url=codex_ws_url,
         )
+        token_usage = obs_mod.normalize_token_usage(raw_usage) if obs_mod else raw_usage
 
         now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         entries_by_lang = {
@@ -606,6 +654,7 @@ async def _run_item_codex(item: dict[str, Any], sem: asyncio.Semaphore) -> dict[
             "model_id": resolved_model_id,
             "reasoning_effort": resolved_effort,
             "elapsed_sec": elapsed,
+            "token_usage": token_usage,
             "status": "ok",
         }
 
@@ -622,6 +671,44 @@ else:
 
 total_elapsed = round(time.monotonic() - batch_started, 2)
 resolved_models = sorted({r["model_id"] for r in results if r.get("model_id")})
+tokens_total = obs_mod.aggregate_token_usage(results) if obs_mod else None
+obs_info = None
+if obs_mod is not None:
+    try:
+        duration_ms = int(round(total_elapsed * 1000))
+        worker_cpu_ms = int(round(sum(float(r.get("elapsed_sec") or 0) for r in results) * 1000))
+        executor_name = "codex" if backend == "codex" else "agy_workflow"
+        obs_info = obs_mod.record_skill_run(
+            {
+                "skill": "adpilot-item-describe",
+                "dcl_operation": "describe_v1.0",
+                "catalog_id": obs_mod.resolve_catalog_id(catalog_root),
+                "branch_id": plan.get("branch_id") or "ALL",
+                "include_ancestors": False,
+                "executor": executor_name,
+                "model": resolved_models[0] if len(resolved_models) == 1 else (",".join(resolved_models) or label_model),
+                "model_tier": model_tier if backend == "antigravity" else None,
+                "effort": codex_effort if backend == "codex" else None,
+                "concurrency": concurrency,
+                "captured_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "duration_ms": duration_ms,
+                "worker_wall_ms": duration_ms,
+                "worker_cpu_ms": worker_cpu_ms,
+                "speedup": round(worker_cpu_ms / duration_ms, 2) if duration_ms > 0 else None,
+                "outcome": "ok" if len(results) == len(items) else "partial",
+                "items_total": len(items),
+                "items_succeeded": len(results),
+                "items_failed": len(items) - len(results),
+                "tokens": tokens_total,
+                "catalog_commit": obs_mod.resolve_git_commit(catalog_root),
+                "tags": [obs_mod.resolve_catalog_id(catalog_root), str(plan.get("branch_id") or "ALL"), executor_name],
+                "items": results,
+            },
+            observability_dir,
+        )
+    except Exception as exc:
+        log(f"Observability warning: {exc}")
+
 summary = {
     "operation": "describe",
     "backend": backend,
@@ -634,6 +721,8 @@ summary = {
     "succeeded": len(results),
     "failed": len(items) - len(results),
     "elapsed_sec": total_elapsed,
+    "tokens": tokens_total,
+    "observability": obs_info,
     "items": results,
 }
 print(json.dumps(summary, ensure_ascii=False, indent=2))

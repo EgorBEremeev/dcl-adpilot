@@ -78,7 +78,7 @@ run_workflow(
     },
 )
 ```
-Фактический `model_id` (и опционально `model_tier` / `reasoning_effort`) определяется скриптом детерминированно из телеметрии воркера.
+Фактический `model_id` (и опционально `model_tier` / `reasoning_effort`) определяется скриптом детерминированно из телеметрии воркера. По завершении батча статистика (длительность, модели, токены по карточкам) автоматически записывается в `c:/git/dcl-adpilot/observability/` (отключается аргументом `"record_observability": False`).
 
 ### Шаг 3. Очистка и отчёт
-Удали `$env:TEMP\adpilot_describe_plan.json` и выведи сводку из `run_workflow` (`total_items`, `succeeded`, `failed`, время выполнения).
+Удали `$env:TEMP\adpilot_describe_plan.json` и выведи сводку из `run_workflow` (`total_items`, `succeeded`, `failed`, время выполнения, путь в `observability`).
