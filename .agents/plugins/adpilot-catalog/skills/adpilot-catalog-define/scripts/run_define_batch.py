@@ -5,19 +5,11 @@ import copy
 import importlib.util
 import json
 import os
-import re
 import subprocess
 import time
 import uuid
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-
-try:
-    import yaml  # type: ignore[import-not-found]
-except ImportError:
-    yaml = None  # Pure-Python YAML serializer fallback for system Python without PyYAML
-
 
 MAX_FINGERPRINT_CHARS = 24000
 OVERLAY_SCHEMA_VERSION = "attribute-overlay.v1"
@@ -173,8 +165,26 @@ RESULT_SCHEMA = {
     "additionalProperties": False,
 }
 
-_YAML_RESERVED = frozenset({"true", "false", "null", "yes", "no", "on", "off", "y", "n", "~"})
-_SAFE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*$")
+
+def _load_workflow_runtime():
+    candidates: list[Path] = []
+    if "__file__" in globals():
+        for parent in Path(__file__).resolve().parents:
+            candidates.append(parent / ".agents" / "lib" / "workflow_runtime.py")
+    candidates.append(Path("c:/git/dcl-adpilot/.agents/lib/workflow_runtime.py"))
+    for cand in candidates:
+        if cand.is_file():
+            spec = importlib.util.spec_from_file_location("dcl_adpilot_workflow_runtime", str(cand))
+            if spec and spec.loader:
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                return mod
+    raise RuntimeError("Missing shared workflow runtime: .agents/lib/workflow_runtime.py")
+
+
+_rt = _load_workflow_runtime()
+_dump_yaml_pure = _rt.dump_yaml_pure
+_serialize_yaml = _rt.serialize_yaml
 
 
 def _convert_attributes(
@@ -265,6 +275,33 @@ def _convert_attributes_to_overlay_dict(
     return _convert_attributes(inferred_attributes, expand_units=False)
 
 
+_VALID_CRITICALITY = frozenset({"L1.1_Constitutional", "L1.2_Qualifier", "L1.3_Contextual"})
+_VALID_OBJECTIVITY = frozenset({"L2.1_Factual", "L2.2_Subjective"})
+_VALID_ORIGIN = frozenset({"L3.1_Inherent", "L3.2_Derived"})
+
+
+def _validate_x_dcl_meta(meta: Any, cid: str, location: str) -> None:
+    if not isinstance(meta, dict) or not all(
+        k in meta for k in ("criticality", "objectivity", "origin")
+    ):
+        raise RuntimeError(f"[{cid}] Missing valid x-dcl-meta at '{location}'.")
+    if meta.get("criticality") not in _VALID_CRITICALITY:
+        raise RuntimeError(
+            f"[{cid}] Invalid x-dcl-meta.criticality={meta.get('criticality')!r} at '{location}'; "
+            f"expected one of {sorted(_VALID_CRITICALITY)}."
+        )
+    if meta.get("objectivity") not in _VALID_OBJECTIVITY:
+        raise RuntimeError(
+            f"[{cid}] Invalid x-dcl-meta.objectivity={meta.get('objectivity')!r} at '{location}'; "
+            f"expected one of {sorted(_VALID_OBJECTIVITY)}."
+        )
+    if meta.get("origin") not in _VALID_ORIGIN:
+        raise RuntimeError(
+            f"[{cid}] Invalid x-dcl-meta.origin={meta.get('origin')!r} at '{location}'; "
+            f"expected one of {sorted(_VALID_ORIGIN)}."
+        )
+
+
 def _validate_node_tree(nodes: dict[str, dict[str, Any]], cid: str, *, require_expanded: bool) -> None:
     def _check_node(node_name: str, node_def: Any, depth: int) -> None:
         if not isinstance(node_def, dict):
@@ -274,11 +311,7 @@ def _validate_node_tree(nodes: dict[str, dict[str, Any]], cid: str, *, require_e
             raise RuntimeError(f"[{cid}] Excessive nesting depth ({depth}) at '{node_name}'.")
         if require_expanded and "unit_enum" in node_def:
             raise RuntimeError(f"[{cid}] Unexpanded 'unit_enum' found at '{node_name}'.")
-        meta = node_def.get("x-dcl-meta")
-        if not isinstance(meta, dict) or not all(
-            k in meta for k in ("criticality", "objectivity", "origin")
-        ):
-            raise RuntimeError(f"[{cid}] Missing valid x-dcl-meta at '{node_name}'.")
+        _validate_x_dcl_meta(node_def.get("x-dcl-meta"), cid, node_name)
         ntype = node_def.get("type")
         if not ntype:
             raise RuntimeError(f"[{cid}] Missing 'type' at '{node_name}'.")
@@ -345,6 +378,7 @@ def _build_overlay_envelope(result: dict[str, Any], cid: str) -> dict[str, Any]:
             if unit_vals:
                 patch["unit_enum"] = unit_vals
         if item.get("x-dcl-meta") is not None:
+            _validate_x_dcl_meta(item["x-dcl-meta"], cid, f"refine.{dot_path}")
             patch["x-dcl-meta"] = item["x-dcl-meta"]
         if not patch:
             raise RuntimeError(f"[{cid}] Empty refine patch for path '{dot_path}'.")
@@ -367,86 +401,6 @@ def _build_overlay_envelope(result: dict[str, Any], cid: str) -> dict[str, Any]:
     if add_dict:
         envelope["add"] = add_dict
     return envelope
-
-
-def _format_yaml_key(key: str) -> str:
-    if _SAFE_IDENT_RE.match(key) and key.lower() not in _YAML_RESERVED:
-        return key
-    return json.dumps(key, ensure_ascii=False)
-
-
-def _format_yaml_scalar(val: Any) -> str:
-    if val is None:
-        return "null"
-    if isinstance(val, bool):
-        return "true" if val else "false"
-    if isinstance(val, (int, float)):
-        return repr(val)
-    s = str(val)
-    if _SAFE_IDENT_RE.match(s) and s.lower() not in _YAML_RESERVED:
-        return s
-    if (
-        s
-        and s == s.strip()
-        and "\n" not in s
-        and "\r" not in s
-        and not any(ch in s for ch in ('"', "'", "\\", "{", "}", "[", "]", "\t"))
-        and ": " not in s
-        and not s.endswith(":")
-        and " #" not in s
-        and not s.startswith(("-", "?", ":", ",", "&", "*", "#", "!", "|", ">", "%", "@", "`"))
-        and s.lower() not in _YAML_RESERVED
-        and not re.match(r"^[+-]?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$", s)
-    ):
-        return s
-    return json.dumps(s, ensure_ascii=False)
-
-
-def _dump_yaml_lines(obj: Any, indent: int, out: list[str]) -> None:
-    pad = " " * indent
-    if isinstance(obj, dict):
-        for k, v in obj.items():
-            k_str = _format_yaml_key(str(k))
-            if isinstance(v, dict):
-                if v:
-                    out.append(f"{pad}{k_str}:")
-                    _dump_yaml_lines(v, indent + 2, out)
-                else:
-                    out.append(f"{pad}{k_str}: {{}}")
-            elif isinstance(v, list):
-                if v:
-                    out.append(f"{pad}{k_str}:")
-                    _dump_yaml_lines(v, indent, out)
-                else:
-                    out.append(f"{pad}{k_str}: []")
-            else:
-                out.append(f"{pad}{k_str}: {_format_yaml_scalar(v)}")
-    elif isinstance(obj, list):
-        for el in obj:
-            if isinstance(el, dict) and el:
-                out.append(f"{pad}-")
-                _dump_yaml_lines(el, indent + 2, out)
-            elif isinstance(el, list) and el:
-                out.append(f"{pad}-")
-                _dump_yaml_lines(el, indent + 2, out)
-            elif isinstance(el, dict):
-                out.append(f"{pad}- {{}}")
-            elif isinstance(el, list):
-                out.append(f"{pad}- []")
-            else:
-                out.append(f"{pad}- {_format_yaml_scalar(el)}")
-
-
-def _dump_yaml_pure(data: dict[str, Any]) -> str:
-    lines: list[str] = []
-    _dump_yaml_lines(data, 0, lines)
-    return "\n".join(lines) + "\n"
-
-
-def _serialize_yaml(data: dict[str, Any]) -> str:
-    if yaml is not None:
-        return yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
-    return _dump_yaml_pure(data)
 
 
 def _format_siblings(siblings: list[dict[str, Any]]) -> str:
@@ -502,21 +456,6 @@ def _resolve_parents_schema(catalog_root: str, cid: str) -> dict[str, Any]:
         check=True,
     )
     return json.loads(proc.stdout)
-
-
-def _load_observability_recorder(observability_dir: str | None = None):
-    candidates = []
-    if observability_dir:
-        candidates.append(Path(observability_dir) / "record_run.py")
-    candidates.append(Path("c:/git/dcl-adpilot/observability/record_run.py"))
-    for cand in candidates:
-        if cand.is_file():
-            spec = importlib.util.spec_from_file_location("dcl_adpilot_obs_record_run", str(cand))
-            if spec and spec.loader:
-                mod = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(mod)
-                return mod
-    return None
 
 
 def _build_node_prompt(
@@ -575,7 +514,8 @@ def _build_node_prompt(
         exec_rule = (
             "- НЕ вызывай никакие инструменты чтения, редактирования файлов или выполнения команд.\n"
             '- Верни ТОЛЬКО один валидный JSON-объект (без текста до/после и без ```json обёртки) в строгом контракте `{"inherit": bool, "exclude": [...], "refine": [...], "add": [...]}`.\n'
-            "- Каждый элемент `add[]` должен содержать ключи `name`, `type`, `description`, `enum`, `items_type`, `unit_enum`, `properties`, `x-dcl-meta` (`null` для неиспользуемых; на листьях L3 `properties` не требуется)."
+            "- Каждый элемент `add[]` должен содержать ключи `name`, `type` (`string|number|integer|boolean|object|array`), `description`, `enum`, `items_type`, `unit_enum`, `properties`, `x-dcl-meta` (`null` для неиспользуемых; на глубине 3 `properties` запрещён).\n"
+            '- Точные допустимые enum-значения `x-dcl-meta`: `criticality` ∈ `["L1.1_Constitutional", "L1.2_Qualifier", "L1.3_Contextual"]`, `objectivity` ∈ `["L2.1_Factual", "L2.2_Subjective"]`, `origin` ∈ `["L3.1_Inherent", "L3.2_Derived"]`.'
         )
     else:
         exec_rule = (
@@ -645,29 +585,25 @@ if not catalog_root_raw:
 catalog_root = str(Path(catalog_root_raw).resolve())
 
 reference_text = reference_path.read_text(encoding="utf-8").strip()
-backend = str(args.get("backend") or "antigravity").strip().lower()
-if backend not in {"antigravity", "codex"}:
-    raise ValueError(f"Unsupported backend: {backend!r}; expected 'antigravity' or 'codex'")
-
-model_tier = str(args.get("model_tier") or "pro")
-codex_model = str(args.get("codex_model")).strip() if args.get("codex_model") else None
-codex_effort = str(args.get("codex_effort") or "low").strip().lower() if backend == "codex" else None
-codex_ws_url = str(args.get("codex_ws_url")).strip() if args.get("codex_ws_url") else None
-concurrency = max(1, int(args.get("concurrency", 4)))
-skip_missing_fp = bool(args.get("skip_missing_fingerprint", False))
-
-record_observability = bool(args.get("record_observability", True))
-observability_dir = str(args.get("observability_dir") or "c:/git/dcl-adpilot/observability").strip()
-obs_mod = _load_observability_recorder(observability_dir)
-if backend == "codex" and obs_mod is None:
-    raise RuntimeError("Codex backend requires observability/record_run.py helper.")
-codex_companion = (
-    obs_mod.resolve_default_codex_companion(args.get("codex_companion"))
-    if backend == "codex" and obs_mod is not None
-    else ""
+cfg = _rt.parse_backend_config(
+    args,
+    default_model_tier="pro",
+    default_codex_effort="low",
+    default_concurrency=4,
 )
-batch_started = time.monotonic()
+backend = cfg["backend"]
+model_tier = cfg["model_tier"]
+codex_model = cfg["codex_model"]
+codex_effort = cfg["codex_effort"]
+codex_ws_url = cfg["codex_ws_url"]
+codex_companion = cfg["codex_companion"]
+codex_timeout_sec = cfg["codex_timeout_sec"]
+concurrency = cfg["concurrency"]
+skip_missing_fp = bool(args.get("skip_missing_fingerprint", False))
+record_observability = cfg["record_observability"]
+observability_dir = cfg["observability_dir"]
 
+batch_started = time.monotonic()
 levels = plan.get("levels") or []
 
 # Preflight fail-fast check: verify all selected nodes have non-empty category_fingerprint.md
@@ -688,7 +624,7 @@ if missing_fps and not skip_missing_fp:
 generated_files: list[dict[str, Any]] = []
 
 
-async def _run_node(node: dict[str, Any]) -> dict[str, Any] | None:
+async def _run_node(node: dict[str, Any], active_ws_url: str | None = None) -> dict[str, Any] | None:
     node_started = time.monotonic()
     node_wall_started = time.time()
     cid = node["category_id"]
@@ -731,13 +667,15 @@ async def _run_node(node: dict[str, Any]) -> dict[str, Any] | None:
             )
         )
         if backend == "codex":
-            raw_output, resolved_model_id, resolved_effort, raw_usage = await obs_mod.run_codex_task_async(
+            raw_output, resolved_model_id, resolved_effort, raw_usage = await _rt.run_codex_task_async(
                 prompt=attempt_prompt,
                 cwd=catalog_root,
                 companion_path=codex_companion,
                 codex_model=codex_model,
                 codex_effort=codex_effort,
-                codex_ws_url=codex_ws_url,
+                codex_ws_url=active_ws_url,
+                timeout_sec=codex_timeout_sec,
+                observability_dir=observability_dir,
             )
             if raw_usage:
                 attempt_usages.append({"token_usage": raw_usage})
@@ -750,18 +688,18 @@ async def _run_node(node: dict[str, Any]) -> dict[str, Any] | None:
                 workspace="inherit",
                 model=model_tier,
             )
-            if obs_mod is not None:
-                resolved_model_id, agy_usage = obs_mod.resolve_antigravity_worker_meta(
-                    run_id,
-                    node_wall_started,
-                    parent_conversation_id=globals().get("CONVERSATION_ID"),
-                    model_tier=model_tier,
-                )
-                if agy_usage:
-                    attempt_usages.append({"token_usage": agy_usage})
+            resolved_model_id, agy_usage = _rt.resolve_antigravity_worker_meta(
+                run_id,
+                node_wall_started,
+                parent_conversation_id=globals().get("CONVERSATION_ID"),
+                model_tier=model_tier,
+                observability_dir=observability_dir,
+            )
+            if agy_usage:
+                attempt_usages.append({"token_usage": agy_usage})
 
         try:
-            parsed_result = obs_mod.extract_json_object(raw_output) if backend == "codex" else result
+            parsed_result = _rt.extract_json_object(raw_output) if backend == "codex" else result
             envelope = _build_overlay_envelope(parsed_result, cid)
             yaml_text = _serialize_yaml(envelope)
             target_path.write_text(yaml_text, encoding="utf-8")
@@ -784,7 +722,7 @@ async def _run_node(node: dict[str, Any]) -> dict[str, Any] | None:
     effective_attrs_count = int(resolved_self.get("leaf_attributes", 0))
     add_count = len(envelope.get("add") or {})
     elapsed = round(time.monotonic() - node_started, 2)
-    token_usage = obs_mod.aggregate_token_usage(attempt_usages) if (obs_mod and attempt_usages) else None
+    token_usage = _rt.aggregate_token_usage(attempt_usages, observability_dir=observability_dir) if attempt_usages else None
     log(
         f"Wrote overlay {cid} -> {target_path.as_posix()} "
         f"(inherit={envelope.get('inherit', True)}, add={add_count}, "
@@ -810,31 +748,42 @@ async def _run_node(node: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-async def _run_level(level_group: dict[str, Any]) -> list[dict[str, Any]]:
-    lvl = level_group.get("level")
-    nodes = level_group.get("nodes") or []
-    phase(f"Level L{lvl} ({len(nodes)} nodes, backend={backend})")
-    if backend == "codex":
-        sem = asyncio.Semaphore(concurrency)
+async def _run_all_levels() -> list[list[dict[str, Any]]]:
+    has_nodes = any((lg.get("nodes") or []) for lg in levels)
+    async with _rt.codex_server_session(
+        cwd=catalog_root,
+        companion_path=codex_companion,
+        codex_ws_url=codex_ws_url,
+        enabled=(backend == "codex" and has_nodes),
+    ) as active_ws_url:
 
-        async def _run_limited(n: dict[str, Any]) -> dict[str, Any] | None:
-            async with sem:
-                return await _run_node(n)
+        async def _run_level(level_group: dict[str, Any]) -> list[dict[str, Any]]:
+            lvl = level_group.get("level")
+            nodes = level_group.get("nodes") or []
+            phase(f"Level L{lvl} ({len(nodes)} nodes, backend={backend})")
+            if backend == "codex":
+                sem = asyncio.Semaphore(concurrency)
 
-        chunk_results = list(await asyncio.gather(*(_run_limited(node) for node in nodes)))
-        return [item for item in chunk_results if item is not None]
+                async def _run_limited(n: dict[str, Any]) -> dict[str, Any] | None:
+                    async with sem:
+                        return await _run_node(n, active_ws_url)
 
-    level_outputs: list[dict[str, Any]] = []
-    for idx in range(0, len(nodes), concurrency):
-        chunk = nodes[idx : idx + concurrency]
-        chunk_results = await parallel(chunk, _run_node)
-        for item in chunk_results:
-            if item is not None:
-                level_outputs.append(item)
-    return level_outputs
+                chunk_results = list(await asyncio.gather(*(_run_limited(node) for node in nodes)))
+                return [item for item in chunk_results if item is not None]
+
+            level_outputs: list[dict[str, Any]] = []
+            for idx in range(0, len(nodes), concurrency):
+                chunk = nodes[idx : idx + concurrency]
+                chunk_results = await parallel(chunk, _run_node)
+                for item in chunk_results:
+                    if item is not None:
+                        level_outputs.append(item)
+            return level_outputs
+
+        return await pipeline(levels, _run_level)
 
 
-all_level_results = await pipeline(levels, _run_level)
+all_level_results = await _run_all_levels()
 for lvl_res in all_level_results:
     generated_files.extend(lvl_res)
 
@@ -851,49 +800,26 @@ if generated_files:
 
 total_elapsed = round(time.monotonic() - batch_started, 2)
 resolved_models = sorted({r["model_id"] for r in generated_files if r.get("model_id")})
-tokens_total = obs_mod.aggregate_token_usage(generated_files) if obs_mod else None
-obs_info = None
-if record_observability and obs_mod is not None:
-    try:
-        duration_ms = int(round(total_elapsed * 1000))
-        worker_cpu_ms = int(round(sum(float(r.get("elapsed_sec") or 0) for r in generated_files) * 1000))
-        executor_name = "codex" if backend == "codex" else "agy_workflow"
-        catalog_id = obs_mod.resolve_catalog_id(catalog_root)
-        include_ancestors = bool(plan.get("include_ancestors", False))
-        obs_info = obs_mod.record_skill_run(
-            {
-                "skill": "adpilot-catalog-define",
-                "dcl_operation": "define_v5.0",
-                "catalog_id": catalog_id,
-                "branch_id": branch_id,
-                "include_ancestors": include_ancestors,
-                "executor": executor_name,
-                "model": (
-                    resolved_models[0]
-                    if len(resolved_models) == 1
-                    else (",".join(resolved_models) or codex_model or model_tier)
-                ),
-                "model_tier": model_tier if backend == "antigravity" else None,
-                "effort": codex_effort if backend == "codex" else None,
-                "concurrency": concurrency,
-                "captured_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                "duration_ms": duration_ms,
-                "worker_wall_ms": duration_ms,
-                "worker_cpu_ms": worker_cpu_ms,
-                "speedup": round(worker_cpu_ms / duration_ms, 2) if duration_ms > 0 else None,
-                "outcome": "ok" if len(generated_files) == int((plan.get("summary") or {}).get("to_generate", len(generated_files))) else "partial",
-                "items_total": len(generated_files),
-                "items_succeeded": len(generated_files),
-                "items_failed": 0,
-                "tokens": tokens_total,
-                "catalog_commit": obs_mod.resolve_git_commit(catalog_root),
-                "tags": [catalog_id, branch_id, executor_name],
-                "items": generated_files,
-            },
-            observability_dir,
-        )
-    except Exception as exc:
-        log(f"Observability warning: {exc}")
+tokens_total = _rt.aggregate_token_usage(generated_files, observability_dir=observability_dir)
+obs_info = _rt.record_batch_observability(
+    enabled=record_observability,
+    observability_dir=observability_dir,
+    skill="adpilot-catalog-define",
+    dcl_operation="define_v5.0",
+    catalog_root=catalog_root,
+    branch_id=branch_id,
+    include_ancestors=bool(plan.get("include_ancestors", False)),
+    backend=backend,
+    model_tier=model_tier,
+    codex_model=codex_model,
+    codex_effort=codex_effort,
+    concurrency=concurrency,
+    total_elapsed=total_elapsed,
+    items=generated_files,
+    items_total=int((plan.get("summary") or {}).get("to_generate", len(generated_files))),
+    resolved_models=resolved_models,
+    log_fn=log,
+)
 
 summary = {
     "branch_id": branch_id,

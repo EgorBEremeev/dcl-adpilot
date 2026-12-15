@@ -33,4 +33,4 @@ observability/
 
 ## Автоматическая запись из навыков
 
-Пакетные скрипты (`run_fingerprint_batch.py`, `run_define_batch.py`, `run_describe_batch.py`, `run_write_listing_batch.py`) после завершения батча автоматически вызывают [record_run.py](record_run.py) и сохраняют прогон в `observability/` (отключается аргументом `"record_observability": False`, каталог переопределяется через `"observability_dir"`).
+Пакетные скрипты (`run_fingerprint_batch.py`, `run_define_batch.py`, `run_describe_batch.py`, `run_write_listing_batch.py`) после завершения батча автоматически вызывают [record_run.py](record_run.py) через общий модуль [.agents/lib/workflow_runtime.py](../.agents/lib/workflow_runtime.py) и сохраняют прогон в `observability/` (отключается аргументом `"record_observability": False`, каталог переопределяется через `"observability_dir"`).
